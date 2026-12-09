@@ -15,7 +15,14 @@ STAT_FIELDS = (
     "pass_yds", "pass_td", "pass_int", "rush_yds", "rush_td",
     "rec", "rec_yds", "rec_td", "fum_lost",
 )
-POSITIONS = ("QB", "RB", "WR", "TE")
+POSITIONS = ("QB", "RB", "WR", "TE")          # offensive players (rankings use these)
+# Kickers: field goals made by distance, misses, extra points.
+K_FIELDS = ("fg_0_39", "fg_40_49", "fg_50", "fg_miss", "xp", "xp_miss")
+# Team defense / special teams: sacks, takeaways, touchdowns, yards allowed.
+# Points allowed comes from the verified final score, not from these lines.
+DST_FIELDS = ("sack", "def_int", "fum_rec", "def_td", "safety", "yds_allow")
+ALL_STAT_FIELDS = STAT_FIELDS + K_FIELDS + DST_FIELDS
+FANTASY_POSITIONS = POSITIONS + ("K", "DST")
 
 _SUFFIX = re.compile(r"\b(jr|sr|ii|iii|iv|v)\b")
 

@@ -12,7 +12,7 @@ const q='/apis/v3/games/ffl/seasons/'+yr+'/segments/0/leagues/'+lg+'?view=mTeam&
 let j=null;
 for(const h of['https://lm-api-reads.fantasy.espn.com','https://fantasy.espn.com']){try{const r=await fetch(h+q,{credentials:'include'});if(r.ok){j=await r.json();break}}catch(e){}}
 if(!j||!j.teams){alert('ESPN did not return this league. Make sure you are signed in to ESPN and on your league page, then try again.');return}
-const POS={1:'QB',2:'RB',3:'WR',4:'TE'};
+const POS={1:'QB',2:'RB',3:'WR',4:'TE',5:'K',16:'DST'};
 const sw=(document.cookie.match(/(?:^|; )SWID=([^;]+)/)||[])[1],swid=sw?decodeURIComponent(sw):'',tid=u.searchParams.get('teamId');
 const nm=t=>t.name||((t.location||'')+' '+(t.nickname||'')).trim()||('Team '+t.id);
 const it=((j.settings||{}).scoringSettings||{}).scoringItems||[],rc=it.find(i=>i.statId===53),rp=rc?rc.points:0;

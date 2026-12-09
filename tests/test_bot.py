@@ -299,6 +299,63 @@ class SiteSync(unittest.TestCase):
         self.assertEqual(player_key("CHI", "D'Andre Swift"), "CHI:dandre swift")
 
 
+class KickersAndDefenses(unittest.TestCase):
+    SUMMARY = {
+        "boxscore": {
+            "teams": [
+                {"team": {"abbreviation": "KC"}, "statistics": [
+                    {"name": "totalYards", "displayValue": "399"}, {"name": "interceptions", "displayValue": "2"},
+                    {"name": "sacksYardsLost", "displayValue": "0-0"}, {"name": "fumblesLost", "displayValue": "1"}]},
+                {"team": {"abbreviation": "LAR"}, "statistics": [
+                    {"name": "totalYards", "displayValue": "238"}, {"name": "interceptions", "displayValue": "0"},
+                    {"name": "sacksYardsLost", "displayValue": "3-24"}, {"name": "fumblesLost", "displayValue": "0"}]}],
+            "players": [
+                {"team": {"abbreviation": "KC"}, "statistics": [{"name": "kicking", "keys": [
+                    "fieldGoalsMade/fieldGoalAttempts", "fieldGoalPct", "longFieldGoalMade",
+                    "extraPointsMade/extraPointAttempts", "totalKickingPoints"],
+                    "athletes": [{"athlete": {"displayName": "Justin Tucker"}, "stats": ["3/4", "75.0", "52", "1/2", "13"]}]}]}]},
+        "scoringPlays": [
+            {"type": {"abbreviation": "FG"}, "team": {"abbreviation": "KC"}, "text": "Justin Tucker 52 Yd Field Goal"},
+            {"type": {"abbreviation": "FG"}, "team": {"abbreviation": "KC"}, "text": "Justin Tucker 44 Yd Field Goal"},
+            {"type": {"abbreviation": "FG"}, "team": {"abbreviation": "KC"}, "text": "Justin Tucker 21 Yd Field Goal"},
+            {"type": {"abbreviation": "TD"}, "team": {"abbreviation": "LAR"}, "text": "Kam Kinchens 40 Yd Interception Return (Kick)"},
+            {"type": {"abbreviation": "TD"}, "team": {"abbreviation": "KC"}, "text": "Kenneth Walker III 5 Yd Rush (Kick)"},
+            {"type": {"abbreviation": "SF"}, "team": {"abbreviation": "KC"}, "text": "Chris Jones Safety"}],
+    }
+
+    def test_espn_kicker_and_defense_lines(self):
+        from nfl_bot.sources.espn import parse_boxscore
+        rows = {p.player: p for p in parse_boxscore(self.SUMMARY, 2026, 13)}
+        self.assertEqual(rows["Justin Tucker"].stats, {"fg_0_39": 1, "fg_40_49": 1, "fg_50": 1, "fg_miss": 1,
+                                                        "xp": 1, "xp_miss": 1})
+        self.assertEqual(rows["Chiefs D/ST"].stats, {"sack": 3, "def_int": 0, "fum_rec": 0, "def_td": 0,
+                                                      "safety": 1, "yds_allow": 238})
+        # Rams: 2 interceptions and a fumble recovery off KC, one pick-six, no offensive TDs counted.
+        self.assertEqual(rows["Rams D/ST"].stats, {"sack": 0, "def_int": 2, "fum_rec": 1, "def_td": 1,
+                                                    "safety": 0, "yds_allow": 399})
+
+    def test_sleeper_lines_match(self):
+        from nfl_bot.sources.espn import parse_boxscore
+        from nfl_bot.sources.sleeper import parse_stats
+        from nfl_bot.verify import verify_stats
+        players = {"k1": {"position": "K", "team": "KC", "full_name": "Justin Tucker"},
+                   "LAR": {"position": "DEF", "team": "LAR"}}
+        stats = {"k1": {"fga": 4, "fgm": 3, "fgm_20_29": 1, "fgm_40_49": 1, "fgm_50p": 1, "xpa": 2, "xpm": 1},
+                 "LAR": {"int": 2, "fum_rec": 1, "def_td": 1, "yds_allow": 399}}
+        sl = parse_stats(stats, players, 2026, 13)
+        es = [p for p in parse_boxscore(self.SUMMARY, 2026, 13) if p.player in ("Justin Tucker", "Rams D/ST")]
+        res = verify_stats(("ESPN", es), ("Sleeper", sl))
+        self.assertEqual([r.status for r in res], ["verified", "verified"])
+
+    def test_scoring(self):
+        from nfl_bot.rankings import fantasy_points
+        self.assertEqual(fantasy_points({"fg_0_39": 1, "fg_40_49": 1, "fg_50": 1, "fg_miss": 1, "xp": 1,
+                                         "xp_miss": 1}, "K"), 11)
+        # 2 INT, 1 FR, 1 TD = 4+2+6; 399 yards = -1; 17 points allowed = +1.
+        self.assertEqual(fantasy_points({"def_int": 2, "fum_rec": 1, "def_td": 1, "yds_allow": 399}, "DST", 17), 12)
+        self.assertEqual(fantasy_points({"yds_allow": 90}, "DST", 0), 10)
+
+
 class SyncInputs(unittest.TestCase):
     def test_query_files_and_unchanged_docs(self):
         from nfl_bot import site_sync

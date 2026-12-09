@@ -13,10 +13,17 @@ from ..http import get_text
 from ..models import Injury, norm_injury_status
 from ..teams import canonical_team
 
-# Add a club here (and allow its host in the network settings) to use its report.
-OFFICIAL_SITES = {
-    "CHI": "https://www.chicagobears.com",
-}
+# Every club's own site (each host must be allowed in the environment's network settings).
+OFFICIAL_SITES = {t: f"https://www.{h}.com" for t, h in {
+    "ARI": "azcardinals", "ATL": "atlantafalcons", "BAL": "baltimoreravens", "BUF": "buffalobills",
+    "CAR": "panthers", "CHI": "chicagobears", "CIN": "bengals", "CLE": "clevelandbrowns",
+    "DAL": "dallascowboys", "DEN": "denverbroncos", "DET": "detroitlions", "GB": "packers",
+    "HOU": "houstontexans", "IND": "colts", "JAX": "jaguars", "KC": "chiefs",
+    "LV": "raiders", "LAC": "chargers", "LAR": "therams", "MIA": "miamidolphins",
+    "MIN": "vikings", "NE": "patriots", "NO": "neworleanssaints", "NYG": "giants",
+    "NYJ": "newyorkjets", "PHI": "philadelphiaeagles", "PIT": "steelers", "SF": "49ers",
+    "SEA": "seahawks", "TB": "buccaneers", "TEN": "tennesseetitans", "WAS": "commanders",
+}.items()}
 
 _TABLE = re.compile(r'nfl-o-injury-report__club-name">\s*([^<]+?)\s*<.*?(<table.*?</table>)', re.S)
 _ROW = re.compile(r"<tr.*?</tr>", re.S)
@@ -37,18 +44,33 @@ class OfficialSiteSource:
 
     def injuries(self) -> list[Injury]:
         _, week = self.week_fn()
-        out, seen = [], set()
-        for team in self.teams:
-            page = self.fetch(f"{OFFICIAL_SITES[team]}/team/injury-report/week/REG-{week}")
-            for inj in parse_injury_report(page):
-                if inj.key not in seen:
-                    seen.add(inj.key)
-                    out.append(inj)
+        out, seen, done, failed = [], set(), set(), []
+        for team in sorted(self.teams):
+            if team in done:
+                continue              # already on the opponent's page (each page has both clubs)
+            try:
+                page = self.fetch(f"{OFFICIAL_SITES[team]}/team/injury-report/week/REG-{week}")
+            except Exception as err:  # one club's site being down must not drop the others
+                failed.append(f"{team}: {err}")
+                continue
+            for club, injuries in parse_injury_report_by_club(page).items():
+                done.add(club)
+                for inj in injuries:
+                    if inj.key not in seen:
+                        seen.add(inj.key)
+                        out.append(inj)
+        if failed and not out:
+            raise RuntimeError("no official team site answered: " + "; ".join(failed[:3]))
         return out
 
 
 def parse_injury_report(page: str) -> list[Injury]:
-    out = []
+    return [i for injuries in parse_injury_report_by_club(page).values() for i in injuries]
+
+
+def parse_injury_report_by_club(page: str) -> dict[str, list[Injury]]:
+    """Each club on the page, with its designated players (a club can have none)."""
+    by_club: dict[str, list[Injury]] = {}
     for club, table in _TABLE.findall(page):
         team = canonical_team(_html.unescape(club))
         if not team:
@@ -56,6 +78,7 @@ def parse_injury_report(page: str) -> list[Injury]:
         rows = [[_text(c) for c in _CELL.findall(r)] for r in _ROW.findall(table)]
         if not rows:
             continue
+        out = by_club.setdefault(team, [])
         head = [h.lower() for h in rows[0]]
         try:
             i_name, i_pos, i_inj = head.index("player"), head.index("position"), head.index("injury")
@@ -72,4 +95,4 @@ def parse_injury_report(page: str) -> list[Injury]:
             prac = " ".join(f"{head[i][:3].title()} {r[i]}" for i in practice if r[i])
             detail = r[i_inj] + (f"; practice: {prac}" if prac else "")
             out.append(Injury(player=r[i_name], team=team, position=r[i_pos], status=status, detail=detail))
-    return out
+    return by_club

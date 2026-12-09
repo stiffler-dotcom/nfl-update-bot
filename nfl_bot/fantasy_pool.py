@@ -4,11 +4,13 @@ Everything here comes from verified data only: stat lines both sources agreed
 on, final scores, and injury statuses confirmed by two sources.
 
 Docs written (one per position keeps each write small):
-  site/fp-QB, site/fp-RB, site/fp-WR, site/fp-TE
+  site/fp-QB, site/fp-RB, site/fp-WR, site/fp-TE, site/fp-K, site/fp-DST
       {"pos", "through": last stats week, "players": [[name, team, status, weeks]]}
       weeks[i] is week i+1: null (no stat line: bye, inactive) or half-PPR points,
       or [half-PPR points, receptions] when the player had catches. The page
       converts to full PPR (+0.5 a catch) or standard (-0.5 a catch).
+      Kickers and team defenses (named like "Bears D/ST") use ESPN standard
+      scoring, the same in every format.
   site/fp-meta
       {"through", "next": first week still to play, "last": last fantasy week,
        "sched": {team: [opponent or "" for a bye, ...] for weeks next..last},
@@ -24,10 +26,10 @@ from .models import FINAL, norm_name
 from .rankings import fantasy_points
 from .teams import TEAMS
 
-POSITIONS = ("QB", "RB", "WR", "TE")
+POSITIONS = ("QB", "RB", "WR", "TE", "K", "DST")
 # How many players per position the page gets (by season points): enough for
 # any 10-14 team league's rosters and waiver wire.
-CAP = {"QB": 40, "RB": 85, "WR": 110, "TE": 40}
+CAP = {"QB": 40, "RB": 85, "WR": 110, "TE": 40, "K": 34, "DST": 32}
 LAST_FANTASY_WEEK = 17
 
 
@@ -58,6 +60,12 @@ def build_docs(store, season: int, next_week: int, stamp: str) -> dict[str, dict
         opp.setdefault((int(wk), home), away)
         opp.setdefault((int(wk), away), home)
     final_games = {(g["week"], t) for g in games if g["status"] == FINAL for t in (g["home"], g["away"])}
+    # Points each team allowed in each final game (a defense's points-allowed tier).
+    pts_allowed = {}
+    for g in games:
+        if g["status"] == FINAL:
+            pts_allowed[(g["week"], g["home"])] = g["away_score"]
+            pts_allowed[(g["week"], g["away"])] = g["home_score"]
 
     # ---- players ----------------------------------------------------------------
     players: dict[tuple, dict] = {}
@@ -66,7 +74,13 @@ def build_docs(store, season: int, next_week: int, stamp: str) -> dict[str, dict
         pos = s["position"]
         if pos not in POSITIONS:
             continue
-        pts = round(fantasy_points(s["stats"]), 1)
+        if pos == "DST":
+            pa = pts_allowed.get((s["week"], s["team"]))
+            if pa is None:
+                continue                    # game not final and verified yet
+            pts = fantasy_points(s["stats"], "DST", pa)
+        else:
+            pts = round(fantasy_points(s["stats"], pos), 1)
         rec = int(s["stats"].get("rec") or 0)
         key = (norm_name(s["player"]), pos)
         p = players.setdefault(key, {"name": s["player"], "pos": pos, "weeks": {}, "team": s["team"], "tw": 0})

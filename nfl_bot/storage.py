@@ -109,6 +109,10 @@ class Store:
             r["stats"] = json.loads(r["stats"])
         return rows
 
+    def has_position(self, season, week, position) -> bool:
+        return bool(self.q("SELECT 1 FROM player_stats WHERE season=? AND week=? AND position=? LIMIT 1",
+                           (season, week, position)))
+
     def team_rankings(self, season, week):
         return self.q("SELECT * FROM team_rankings WHERE season=? AND week=? ORDER BY rank", (season, week))
 

@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 from ..http import get_json
-from ..models import (FINAL, IN_PROGRESS, POSTPONED, SCHEDULED, STAT_FIELDS, Game, Injury,
-                      PlayerStats, POSITIONS, norm_injury_status)
-from ..teams import canonical_team
+from ..models import (DST_FIELDS, FINAL, IN_PROGRESS, K_FIELDS, POSTPONED, SCHEDULED, STAT_FIELDS, Game,
+                      Injury, PlayerStats, POSITIONS, norm_injury_status)
+import re
+
+from ..teams import TEAMS, canonical_team
 from . import to_int, to_utc_iso
 
 BASE = "https://site.api.espn.com/apis/site/v2/sports/football/nfl"
@@ -126,5 +128,91 @@ def parse_boxscore(summary: dict, season: int, week: int) -> list[PlayerStats]:
                         rec.stats[mapping[k]] = to_int(str(v).replace(",", "")) or 0
     # Lines with no offensive production (e.g. a defender's fumble recovery) are dropped,
     # as Sleeper drops them too, so they don't show up as one-source records.
-    return [p for p in players.values()
-            if (not p.position or p.position in POSITIONS) and any(p.get(f) for f in STAT_FIELDS)]
+    out = [p for p in players.values()
+           if (not p.position or p.position in POSITIONS) and any(p.get(f) for f in STAT_FIELDS)]
+    return out + parse_kickers(summary, season, week) + parse_defenses(summary, season, week)
+
+
+def _pair(v) -> tuple[int, int]:
+    """'3/4' -> (3, 4)."""
+    a, _, b = str(v).partition("/")
+    return (to_int(a) or 0, to_int(b) or 0)
+
+
+# Non-offensive touchdowns: any return (kickoff, punt, interception, fumble,
+# blocked kick, "return of blocked punt") or a fumble recovered in the end zone.
+_DEF_TD = re.compile(r"\b(return|fumble recovery|blocked)\b", re.I)
+_FG = re.compile(r"^(.*?)\s+(\d+)\s+Yd\s+Field\s+Goal", re.I)
+
+
+def parse_kickers(summary: dict, season: int, week: int) -> list[PlayerStats]:
+    """Kicking lines; field-goal distances come from the game's scoring plays."""
+    dist: dict[tuple, list[int]] = {}
+    for sp in summary.get("scoringPlays") or []:
+        m = _FG.match(sp.get("text") or "")
+        team = canonical_team((sp.get("team") or {}).get("abbreviation"))
+        if m and team and ((sp.get("type") or {}).get("abbreviation") == "FG"):
+            dist.setdefault((team, m.group(1).strip().lower()), []).append(int(m.group(2)))
+    out = []
+    for team_block in (summary.get("boxscore") or {}).get("players", []):
+        team = canonical_team((team_block.get("team") or {}).get("abbreviation"))
+        for cat in team_block.get("statistics", []):
+            if cat.get("name") != "kicking" or not team:
+                continue
+            keys = cat.get("keys") or []
+            for row in cat.get("athletes", []):
+                name = (row.get("athlete") or {}).get("displayName")
+                vals = dict(zip(keys, row.get("stats", [])))
+                fgm, fga = _pair(vals.get("fieldGoalsMade/fieldGoalAttempts"))
+                xpm, xpa = _pair(vals.get("extraPointsMade/extraPointAttempts"))
+                if not name or not (fga or xpa):
+                    continue
+                d = dist.get((team, name.lower()), [])
+                if len(d) != fgm:
+                    d = None            # distances unknown: the line can't match and is held
+                st = {"fg_miss": fga - fgm, "xp": xpm, "xp_miss": xpa - xpm,
+                      "fg_0_39": sum(x < 40 for x in d) if d is not None else -1,
+                      "fg_40_49": sum(40 <= x < 50 for x in d) if d is not None else -1,
+                      "fg_50": sum(x >= 50 for x in d) if d is not None else -1}
+                out.append(PlayerStats(season, week, name, team, "K", st))
+    return out
+
+
+def dst_name(team: str) -> str:
+    return TEAMS[team].split()[-1] + " D/ST"
+
+
+def parse_defenses(summary: dict, season: int, week: int) -> list[PlayerStats]:
+    """A defense's line is built from its opponent's team totals (sacks taken,
+    interceptions thrown, fumbles lost, total yards) plus its own defensive and
+    return touchdowns from the scoring plays."""
+    teams = {}
+    for t in (summary.get("boxscore") or {}).get("teams", []):
+        abbr = canonical_team((t.get("team") or {}).get("abbreviation"))
+        if abbr:
+            teams[abbr] = {x.get("name"): x.get("displayValue") for x in t.get("statistics", [])}
+    # Defensive and special-teams touchdowns, counted from the scoring plays
+    # (the box score's team total double-counts some return touchdowns).
+    ret_td: dict[str, int] = {}
+    safeties: dict[str, int] = {}
+    for sp in summary.get("scoringPlays") or []:
+        team = canonical_team((sp.get("team") or {}).get("abbreviation"))
+        kind = (sp.get("type") or {}).get("abbreviation") or ""
+        if not team:
+            continue
+        if kind == "SF":
+            safeties[team] = safeties.get(team, 0) + 1
+        elif kind not in ("FG", "PAT") and _DEF_TD.search(sp.get("text") or ""):
+            ret_td[team] = ret_td.get(team, 0) + 1
+    if len(teams) != 2:
+        return []
+    out = []
+    for team, opp in (tuple(teams), tuple(teams)[::-1]):
+        o, me = teams[opp], teams[team]
+        st = {"sack": to_int(str(o.get("sacksYardsLost", "0-0")).split("-")[0]) or 0,
+              "def_int": to_int(o.get("interceptions")) or 0,
+              "fum_rec": to_int(o.get("fumblesLost")) or 0,
+              "def_td": ret_td.get(team, 0), "safety": safeties.get(team, 0),
+              "yds_allow": to_int(o.get("totalYards")) or 0}
+        out.append(PlayerStats(season, week, dst_name(team), team, "DST", st))
+    return out

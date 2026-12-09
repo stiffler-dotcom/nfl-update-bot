@@ -59,8 +59,10 @@ def fantasy_points_for_week(bot, season, week):
     for r in results:
         if r.ok:
             p = r.record
+            if p.position in ("K", "DST"):
+                continue        # the old league page scored offense only
             points[player_key(p.team, p.player)] = rankings.fantasy_points(p.stats)
-        elif r.status == "mismatch":
+        elif r.status == "mismatch" and not r.key.endswith(" dst"):
             # Sources disagree on a real stat line: points wait until they match.
             key = r.key.split(":", 1)[1]
             pending.append(key)

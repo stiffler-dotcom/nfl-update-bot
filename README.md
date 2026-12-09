@@ -14,13 +14,20 @@ thing**:
 | Data | Sources | Must match |
 |---|---|---|
 | Schedule and scores | ESPN, TheSportsDB | kickoff (±10 min), status, both scores |
-| Injuries / out players | Bears official site, ESPN, Sleeper (any 2 of 3) | player, team, injury status |
+| Injuries / out players | official club sites (all 32), ESPN, Sleeper (any 2 of 3) | player, team, injury status |
 | Player stats (rankings + fantasy points) | ESPN box scores, Sleeper | every stat field, exactly |
+| Kicker and D/ST stats | ESPN box scores + scoring plays, Sleeper | FG made by distance (0-39, 40-49, 50+), FG/XP misses; sacks, INTs, fumble recoveries, defensive/return TDs, safeties, yards allowed |
 
-The official club injury report (chicagobears.com/team/injury-report) adds the
-team's own game designations and practice participation. Add more clubs in
-`nfl_bot/sources/official.py` (and allow each club's host in the environment's
-network settings).
+The official club injury reports (each team's `/team/injury-report` page, all
+32 clubs on one shared platform and parser) add the teams' own game
+designations and practice participation. One club page lists both teams of a
+game, so the bot skips clubs it has already seen. The hosts are allowed in the
+`nfl-update-bot` cloud environment.
+
+Kickers and defenses use ESPN standard scoring: FG 0-39 yd 3, 40-49 yd 4, 50+ 5,
+missed FG -1, XP 1, missed XP -1; D/ST sack 1, INT 2, fumble recovery 2, TD 6,
+safety 2, plus points-allowed tiers (0 = +5 ... 46+ = -5, from the verified
+final score) and yards-allowed tiers (under 100 = +5 ... 550+ = -7).
 
 Anything that disagrees, or appears in only one source, is **held**. It is
 logged, shown in the "Held back" table, and checked again on the next run. If a
@@ -53,7 +60,7 @@ site's shared database:
 | `site/rk-NFC`, `site/rk-AFC` | player rankings for each conference (per team and per division) |
 | `prefs/{uid}` | a visitor's favorite team and saved trade-analyzer setup (written by the page) |
 | `adreq/{uid}` | a visitor's ad-space request: business, contact name, email, optional phone (written by the page; only the owner can read them all) |
-| `site/fp-QB`, `site/fp-RB`, `site/fp-WR`, `site/fp-TE` | the Fantasy Trade Lab player pool: each player's verified half-PPR points and catches for every week, and his confirmed injury status |
+| `site/fp-QB`, `site/fp-RB`, `site/fp-WR`, `site/fp-TE`, `site/fp-K`, `site/fp-DST` | the Fantasy Trade Lab player pool: each player's verified half-PPR points and catches for every week, and his confirmed injury status |
 | `site/fp-meta` | rest-of-season schedule (weeks through 17) and each defense's points allowed to every position, as a matchup factor from 0.8 to 1.2 |
 | `site/rankings` | team power rankings; per ranked division: standings, rank history and player rankings (`divisions`, `history`, `players`) |
 | `site/ad`, `site/adfoot` | top and bottom ad bands, edited on the page by the owner (headline, line, https link, button, on/off) |
@@ -82,7 +89,7 @@ The page shows:
 * **Fairness:** each side's rest-of-season points over a replacement player,
   with extra pieces in a 2-for-1 counting less, and a verdict.
 * **Lineup change:** how the trade changes each team's best weekly lineup
-  (QB, 2 RB, 2 WR, TE, FLEX) through week 17.
+  (QB, 2 RB, 2 WR, TE, FLEX, K, D/ST) through week 17.
 * **Better options:** players at the same trade value who help more, and fair
   1-for-1 deals with every added team, those that help both lineups first.
 

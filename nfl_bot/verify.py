@@ -9,7 +9,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from typing import Callable
 
-from .models import STAT_FIELDS, Game, Injury, PlayerStats
+from .models import STAT_FIELDS, ALL_STAT_FIELDS, Game, Injury, PlayerStats
 
 VERIFIED, MISMATCH, SINGLE_SOURCE = "verified", "mismatch", "single_source"
 
@@ -48,11 +48,11 @@ def game_checks(kickoff_tolerance_min: int = 10) -> dict[str, Callable]:
 
 
 INJURY_CHECKS = {"status": _eq}
-STAT_CHECKS = {f: _eq for f in STAT_FIELDS}
+STAT_CHECKS = {f: _eq for f in ALL_STAT_FIELDS}
 
 
 def _value(rec, f):
-    if isinstance(rec, PlayerStats) and f in STAT_FIELDS:
+    if isinstance(rec, PlayerStats) and f in ALL_STAT_FIELDS:
         return int(rec.get(f))
     return getattr(rec, f)
 

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from ..http import get_json
 from ..models import POSITIONS, Injury, PlayerStats, norm_injury_status
+from .espn import dst_name
 from ..teams import canonical_team
 
 BASE = "https://api.sleeper.app/v1"
@@ -64,6 +65,19 @@ def parse_stats(stats: dict, players: dict, season: int, week: int) -> list[Play
         p = players.get(pid) or {}
         pos, team = p.get("position"), canonical_team(p.get("team"))
         name = p.get("full_name")
+        g = lambda k: int(s.get(k) or 0)
+        if pos == "K" and team and name and (g("fga") or g("xpa")):
+            out.append(PlayerStats(season, week, name, team, "K", {
+                "fg_0_39": g("fgm_0_19") + g("fgm_20_29") + g("fgm_30_39"), "fg_40_49": g("fgm_40_49"),
+                "fg_50": g("fgm_50p"), "fg_miss": g("fga") - g("fgm"), "xp": g("xpm"), "xp_miss": g("xpa") - g("xpm")}))
+            continue
+        if pos == "DEF" and canonical_team(pid) and "yds_allow" in s:
+            t = canonical_team(pid)
+            out.append(PlayerStats(season, week, dst_name(t), t, "DST", {
+                "sack": g("sack"), "def_int": g("int"), "fum_rec": g("fum_rec") + g("def_st_fum_rec"),
+                "def_td": g("def_td") + g("def_st_td") + g("st_td"), "safety": g("safe"),
+                "yds_allow": g("yds_allow")}))
+            continue
         if pos not in POSITIONS or not team or not name:
             continue
         row = {ours: int(s.get(theirs) or 0) for theirs, ours in _STATMAP.items()}

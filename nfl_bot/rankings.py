@@ -11,7 +11,27 @@ SCORING = {"pass_yds": 0.04, "pass_td": 4, "pass_int": -2, "rush_yds": 0.1, "rus
            "rec": 0.5, "rec_yds": 0.1, "rec_td": 6, "fum_lost": -2}
 
 
-def fantasy_points(stats: dict) -> float:
+# ESPN standard kicker and team defense scoring.
+K_SCORING = {"fg_0_39": 3, "fg_40_49": 4, "fg_50": 5, "fg_miss": -1, "xp": 1, "xp_miss": -1}
+DST_SCORING = {"sack": 1, "def_int": 2, "fum_rec": 2, "def_td": 6, "safety": 2}
+# (upper bound inclusive, points): points allowed, then yards allowed.
+PA_TIERS = ((0, 5), (6, 4), (13, 3), (17, 1), (27, 0), (34, -1), (45, -3), (10**9, -5))
+YA_TIERS = ((99, 5), (199, 3), (299, 2), (349, 0), (399, -1), (449, -3), (499, -5), (549, -6), (10**9, -7))
+
+
+def _tier(value: float, tiers) -> int:
+    return next(p for top, p in tiers if value <= top)
+
+
+def fantasy_points(stats: dict, position: str = "", pts_allow: int | None = None) -> float:
+    """Offense: half PPR. K and DST: ESPN standard. A defense needs its points
+    allowed (the opponent's verified final score)."""
+    if position == "K":
+        return float(sum(float(stats.get(k) or 0) * w for k, w in K_SCORING.items()))
+    if position == "DST":
+        pts = sum(float(stats.get(k) or 0) * w for k, w in DST_SCORING.items())
+        pts += _tier(float(stats.get("yds_allow") or 0), YA_TIERS)
+        return float(pts + (_tier(pts_allow, PA_TIERS) if pts_allow is not None else 0))
     return round(sum(float(stats.get(k) or 0) * w for k, w in SCORING.items()), 2)
 
 

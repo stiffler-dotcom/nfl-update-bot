@@ -815,7 +815,7 @@ button.pri{background:#0B1F3A;color:#fff;border-color:#0B1F3A}
 .fp .v{text-align:right;font-size:14px;white-space:nowrap}
 .fp .x{padding:2px 8px;font-size:13px}
 .pos{font-size:11px;font-weight:700;border-radius:5px;text-align:center;padding:2px 0;color:#fff}
-.pos.QB{background:#7a3db8}.pos.RB{background:#1e7d3a}.pos.WR{background:#1a5fc4}.pos.TE{background:#b85c00}
+.pos.QB{background:#7a3db8}.pos.RB{background:#1e7d3a}.pos.WR{background:#1a5fc4}.pos.TE{background:#b85c00}.pos.K{background:#5b6472}.pos.DST{background:#8a1c1c;font-size:10px}
 .st{font-size:11px;font-weight:700;color:var(--text-danger);margin-left:4px}
 .res{position:relative}
 .res-list{position:absolute;left:0;right:0;top:100%;z-index:3;background:var(--bg);border:0.5px solid var(--border-strong);border-radius:8px;margin-top:2px;max-height:280px;overflow-y:auto;box-shadow:0 6px 18px rgba(0,0,0,.15)}
@@ -900,7 +900,7 @@ textarea.fin{font-size:14px;min-height:84px;resize:vertical}
  <p class="fh">Better options</p>
  <div id="f-sug" class="sm">Build a trade or add your roster to see suggestions.</div>
 </div>
-<p style="font-size:12px;color:var(--text-muted);margin-top:12px" id="f-how">How the numbers work: a player's per-game projection is half his last-four-games average plus half his season average. Each remaining game through week 17 is scaled by how many points that week's opponent has allowed to his position (from 20% harder to 20% easier); byes count zero, a player listed Out misses his next game, Doubtful counts a quarter of a game and Questionable 85%, and IR counts zero. Trade value is rest-of-season points over a replacement player you could pick up (the best player outside each team's starters for your league size); in a 2-for-1 the extra players count less (100%, 85%, 70%…) because they compete for the same starting spots. Lineup change uses your best lineup each week (QB, 2 RB, 2 WR, TE, FLEX). Only stat lines confirmed by two sources are used.</p>
+<p style="font-size:12px;color:var(--text-muted);margin-top:12px" id="f-how">How the numbers work: a player's per-game projection is half his last-four-games average plus half his season average. Each remaining game through week 17 is scaled by how many points that week's opponent has allowed to his position (from 20% harder to 20% easier); byes count zero, a player listed Out misses his next game, Doubtful counts a quarter of a game and Questionable 85%, and IR counts zero. Trade value is rest-of-season points over a replacement player you could pick up (the best player outside each team's starters for your league size); in a 2-for-1 the extra players count less (100%, 85%, 70%…) because they compete for the same starting spots. Lineup change uses your best lineup each week (QB, 2 RB, 2 WR, TE, FLEX, K, D/ST). Kickers and defenses use ESPN standard scoring: field goals 3 points under 40 yards, 4 from 40–49 and 5 from 50+, −1 a miss, extra points 1 (−1 a miss); defenses get 1 a sack, 2 an interception, fumble recovery or safety, 6 a touchdown, plus ESPN's points-allowed (+5 for a shutout down to −5 for 46+) and yards-allowed (+5 under 100 down to −7 for 550+) tiers, from the verified final score and box score. A defense's matchup uses how many points defenses have scored against that week's opponent. Only stat lines confirmed by two sources are used.</p>
 </div>
 <script>
 {
@@ -913,8 +913,10 @@ function f0(x){return String(Math.round(x))}
 function sg(x,d){return (x>=0?'+':'−')+(d?f1(Math.abs(x)):f0(Math.abs(x)))}
 function nname(s){s=String(s).toLowerCase().replace(/[.']/g,'').replace(/-/g,' ');s=s.replace(/\b(jr|sr|ii|iii|iv|v)\b/g,'').replace(/[^a-z ]/g,' ');return s.split(/\s+/).filter(Boolean).join(' ')}
 var S={db:null,user:null,me:null,owner:false};
-var FP={QB:null,RB:null,WR:null,TE:null,meta:null},P={},LIST=[];
-var SLOTS=['QB','RB','RB','WR','WR','TE','FLEX'];
+var FP={QB:null,RB:null,WR:null,TE:null,K:null,DST:null,meta:null},P={},LIST=[];
+var POSL=['QB','RB','WR','TE','K','DST'];
+function posL(p){return p==='DST'?'D/ST':p}
+var SLOTS=['QB','RB','RB','WR','WR','TE','FLEX','K','DST'];
 var F={sc:'ppr',sz:12,my:[],tms:[],give:[],get:[],with:-1,ed:-1,lg:null};
 function loadF(){try{var v=JSON.parse(localStorage.getItem('nml-fan')||'null');if(v)apply(v)}catch(e){}}
 function apply(v){['sc','sz','my','tms','give','get','with','lg'].forEach(function(k){if(v[k]!=null)F[k]=v[k]})}
@@ -929,7 +931,7 @@ function ready(){return FP.meta&&FP.QB&&FP.RB&&FP.WR&&FP.TE}
 function build(){
  if(!ready())return;
  P={};LIST=[];var M=FP.meta;
- ['QB','RB','WR','TE'].forEach(function(pos){(FP[pos].players||[]).forEach(function(r){
+ POSL.forEach(function(pos){((FP[pos]||{}).players||[]).forEach(function(r){
   var id=pos+':'+nname(r[0]);if(P[id])return;
   P[id]={id:id,name:r[0],team:r[1],pos:pos,st:r[2]||'',raw:r[3]||[]};LIST.push(P[id])})});
  rescore();
@@ -952,17 +954,17 @@ function rescore(){
   p.ros=out;p.rosT=out.reduce(function(s,x){return s+x.v},0);
   var fs=out.filter(function(x){return x.o}).map(function(x){return x.f});p.ease=fs.length?mean(fs):1;
  });
- var N=F.sz,rep={QB:N,TE:N,RB:Math.round(2.4*N),WR:Math.round(2.6*N)};
- ['QB','RB','WR','TE'].forEach(function(pos){var a=LIST.filter(function(p){return p.pos===pos}).sort(function(x,y){return y.rosT-x.rosT});
+ var N=F.sz,rep={QB:N,TE:N,K:N,DST:N,RB:Math.round(2.4*N),WR:Math.round(2.6*N)};
+ POSL.forEach(function(pos){var a=LIST.filter(function(p){return p.pos===pos}).sort(function(x,y){return y.rosT-x.rosT});
   var r=a[Math.min(rep[pos],a.length-1)];var rv=r?r.rosT:0;a.forEach(function(p,i){p.vor=Math.max(0,p.rosT-rv);p.prk=i+1})});
 }
 function weeks(){var M=FP.meta;var a=[];for(var w=M.next;w<=M.last;w++)a.push(w);return a}
 // Best lineup for one week: QB, 2 RB, 2 WR, TE, then FLEX from the leftover RB/WR/TE.
 function lineupW(ids,i){
  var ps=ids.map(function(id){return P[id]}).filter(Boolean).map(function(p){return {p:p,v:p.ros[i]?p.ros[i].v:0}}).sort(function(a,b){return b.v-a.v});
- var need={QB:1,RB:2,WR:2,TE:1},used={},tot=0,flex=null;
+ var need={QB:1,RB:2,WR:2,TE:1,K:1,DST:1},used={},tot=0,flex=null;
  ps.forEach(function(x){if(need[x.p.pos]>0){need[x.p.pos]--;tot+=x.v;used[x.p.id]=1}});
- ps.forEach(function(x){if(!flex&&!used[x.p.id]&&x.p.pos!=='QB'){flex=x;tot+=x.v}});
+ ps.forEach(function(x){if(!flex&&!used[x.p.id]&&/^(RB|WR|TE)$/.test(x.p.pos)){flex=x;tot+=x.v}});
  return tot;
 }
 function lineupROS(ids){var t=0,n=weeks().length;for(var i=0;i<n;i++)t+=lineupW(ids,i);return t}
@@ -981,7 +983,7 @@ function searchBox(inp,box,pool,onPick){
  var el=$(inp),list=$(box);
  function draw(){var q=nname(el.value);if(!q){list.innerHTML='';return}
   var hits=pool().filter(function(p){return nname(p.name).indexOf(q)>=0||p.team.toLowerCase()===q}).sort(function(a,b){return b.rosT-a.rosT}).slice(0,8);
-  list.innerHTML=hits.length?hits.map(function(p){return '<button type="button" data-id="'+esc(p.id)+'"><span class="pos '+p.pos+'" style="width:30px">'+p.pos+'</span><span style="flex:1">'+esc(p.name)+' <span class="sm">'+esc(p.team)+'</span>'+stTag(p)+'</span><span class="sm">'+f0(p.rosT)+' ROS</span></button>'}).join(''):'<div class="sm" style="padding:8px 10px">No match in the verified player pool.</div>'}
+  list.innerHTML=hits.length?hits.map(function(p){return '<button type="button" data-id="'+esc(p.id)+'"><span class="pos '+p.pos+'" style="width:30px">'+posL(p.pos)+'</span><span style="flex:1">'+esc(p.name)+' <span class="sm">'+esc(p.team)+'</span>'+stTag(p)+'</span><span class="sm">'+f0(p.rosT)+' ROS</span></button>'}).join(''):'<div class="sm" style="padding:8px 10px">No match in the verified player pool.</div>'}
  el.addEventListener('input',draw);el.addEventListener('focus',draw);
  el.addEventListener('keydown',function(e){if(e.key==='Escape'){el.value='';draw()}if(e.key==='Enter'){var b=list.querySelector('button');if(b){e.preventDefault();b.click()}}});
  list.addEventListener('click',function(e){var b=e.target.closest('button[data-id]');if(!b)return;onPick(b.dataset.id);el.value='';draw();el.focus()});
@@ -999,7 +1001,7 @@ function matchText(txt){
 
 /* ---------- rendering ---------- */
 function prow(p,btn,extra){
- return '<div class="fp"><span class="pos '+p.pos+'">'+p.pos+'</span><div class="nm"><b style="font-weight:500">'+esc(p.name)+'</b> <span class="sub">'+esc(p.team)+'</span>'+stTag(p)+
+ return '<div class="fp"><span class="pos '+p.pos+'">'+posL(p.pos)+'</span><div class="nm"><b style="font-weight:500">'+esc(p.name)+'</b> <span class="sub">'+esc(p.team)+'</span>'+stTag(p)+
   '<div class="sub">'+f1(p.l4)+' last 4 · '+f1(p.avg)+' season '+spark(p)+' '+trend(p)+'</div><div class="sub">'+nextTxt(p)+' · '+easeTxt(p.ease)+(extra||'')+'</div></div>'+
   '<div class="v"><b>'+f0(p.rosT)+'</b><div class="sub">ROS pts</div></div>'+(btn||'<span></span>')+'</div>';
 }
@@ -1034,7 +1036,7 @@ function renderWith(){
 function sideHtml(ids,key){return ids.map(function(id){return P[id]}).filter(Boolean).map(function(p){return prow(p,'<button class="x" type="button" data-'+key+'="'+esc(p.id)+'" aria-label="Remove '+esc(p.name)+'">✕</button>',' · value '+f0(p.vor))}).join('')||'<p class="sm" style="margin:0 0 6px">No players yet.</p>'}
 function evalTrade(give,get,partner){
  var gv=sideVal(give),tv=sideVal(get),r={gv:gv,tv:tv};
- r.diff=(tv-gv)/Math.max(gv,tv,1);
+ r.diff=(tv-gv)/Math.max(gv,tv,15);   // small values (kickers, defenses) don't swing the percentage
  if(F.my.length){var after=F.my.filter(function(id){return give.indexOf(id)<0}).concat(get);
   r.myB=lineupROS(F.my);r.myA=lineupROS(after);r.myW=lineupW(after,0)-lineupW(F.my,0)}
  var t=partner>=0?F.tms[partner]:null;
@@ -1078,7 +1080,7 @@ function renderSug(){
   var cand=F.tms.length?F.tms.map(function(t,i){return {i:i,r:t.r}}):[{i:-1,r:LIST.filter(function(p){return owner(p.id)===-1&&p.vor>0}).map(function(p){return p.id})}];
   cand.forEach(function(c){
    var thB=c.i>=0?lineupROS(c.r):null;
-   mine.forEach(function(m){c.r.forEach(function(t){var a=P[m],b=P[t];if(!b||b.vor<=0)return;var d=(b.vor-a.vor)/Math.max(a.vor,b.vor);if(Math.abs(d)>0.15)return;
+   mine.forEach(function(m){c.r.forEach(function(t){var a=P[m],b=P[t];if(!b||b.vor<=0)return;var d=(b.vor-a.vor)/Math.max(a.vor,b.vor,15);if(Math.abs(d)>0.15)return;
     var myA=lineupROS(F.my.filter(function(x){return x!==m}).concat([t]));if(myA-base<1)return;
     var r={diff:d,myB:base,myA:myA};
     if(c.i>=0){r.thB=thB;r.thA=lineupROS(c.r.filter(function(x){return x!==t}).concat([m]))}
@@ -1105,7 +1107,7 @@ function all(){
 loadF();$('f-sc').value=F.sc;$('f-sz').value=String(F.sz);
 $('f-sc').addEventListener('change',function(){F.sc=this.value;rescore();saveF();all()});
 $('f-sz').addEventListener('change',function(){F.sz=+this.value;rescore();saveF();all()});
-var BM='javascript:'+encodeURIComponent("(async()=>{const u=new URL(location.href),lg=u.searchParams.get('leagueId');if(!/(^|\\.)espn\\.com$/.test(location.hostname)||!lg){alert('Open your ESPN fantasy football league first (any league page), then tap this bookmark again.');return}const d=new Date(),yr=u.searchParams.get('seasonId')||(d.getMonth()<7?d.getFullYear()-1:d.getFullYear());const q='/apis/v3/games/ffl/seasons/'+yr+'/segments/0/leagues/'+lg+'?view=mTeam&view=mRoster&view=mSettings';let j=null;for(const h of['https://lm-api-reads.fantasy.espn.com','https://fantasy.espn.com']){try{const r=await fetch(h+q,{credentials:'include'});if(r.ok){j=await r.json();break}}catch(e){}}if(!j||!j.teams){alert('ESPN did not return this league. Make sure you are signed in to ESPN and on your league page, then try again.');return}const POS={1:'QB',2:'RB',3:'WR',4:'TE'};const sw=(document.cookie.match(/(?:^|; )SWID=([^;]+)/)||[])[1],swid=sw?decodeURIComponent(sw):'',tid=u.searchParams.get('teamId');const nm=t=>t.name||((t.location||'')+' '+(t.nickname||'')).trim()||('Team '+t.id);const it=((j.settings||{}).scoringSettings||{}).scoringItems||[],rc=it.find(i=>i.statId===53),rp=rc?rc.points:0;const teams=j.teams.map(t=>({n:nm(t),me:(tid?String(t.id)===tid:!!swid&&(t.owners||[]).indexOf(swid)>=0)?1:0,p:((t.roster||{}).entries||[]).map(e=>{const p=(e.playerPoolEntry||{}).player||{};return POS[p.defaultPositionId]?[p.fullName,POS[p.defaultPositionId]]:null}).filter(Boolean)}));const code='NMLv1'+JSON.stringify({lg:(j.settings||{}).name||'',sc:rp>=1?'ppr':rp>=0.5?'half':'std',teams});const o=document.createElement('div');o.setAttribute('style','position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;font:16px system-ui,sans-serif');o.innerHTML='<div style=\"background:#fff;color:#1b1b1b;border-radius:14px;max-width:440px;width:100%;padding:20px;box-sizing:border-box\"><b style=\"font-size:18px\">League ready for Fantasy Trade Lab</b><p style=\"margin:8px 0 12px;color:#555;font-size:14px\"></p><textarea readonly style=\"width:100%;height:70px;font:12px monospace;box-sizing:border-box\"></textarea><div style=\"display:flex;gap:8px;justify-content:flex-end;margin-top:12px\"><button data-x style=\"font:inherit;padding:8px 14px;border-radius:8px;border:1px solid #999;background:#fff\">Close</button><button data-c style=\"font:inherit;padding:8px 14px;border-radius:8px;border:0;background:#0B1F3A;color:#fff\">Copy code</button></div></div>';o.querySelector('p').textContent=teams.length+' teams found'+(teams.some(t=>t.me)?' (yours is marked)':'')+'. Copy the code, go back to the Fantasy page and paste it in the import box.';const ta=o.querySelector('textarea');ta.value=code;document.body.appendChild(o);o.querySelector('[data-x]').onclick=()=>o.remove();o.querySelector('[data-c]').onclick=async e=>{let ok=false;try{await navigator.clipboard.writeText(code);ok=true}catch(_){ta.focus();ta.select();try{ok=document.execCommand('copy')}catch(__){}}e.target.textContent=ok?'Copied \u2713':'Select the text and copy'};})();");
+var BM='javascript:'+encodeURIComponent("(async()=>{const u=new URL(location.href),lg=u.searchParams.get('leagueId');if(!/(^|\\.)espn\\.com$/.test(location.hostname)||!lg){alert('Open your ESPN fantasy football league first (any league page), then tap this bookmark again.');return}const d=new Date(),yr=u.searchParams.get('seasonId')||(d.getMonth()<7?d.getFullYear()-1:d.getFullYear());const q='/apis/v3/games/ffl/seasons/'+yr+'/segments/0/leagues/'+lg+'?view=mTeam&view=mRoster&view=mSettings';let j=null;for(const h of['https://lm-api-reads.fantasy.espn.com','https://fantasy.espn.com']){try{const r=await fetch(h+q,{credentials:'include'});if(r.ok){j=await r.json();break}}catch(e){}}if(!j||!j.teams){alert('ESPN did not return this league. Make sure you are signed in to ESPN and on your league page, then try again.');return}const POS={1:'QB',2:'RB',3:'WR',4:'TE',5:'K',16:'DST'};const sw=(document.cookie.match(/(?:^|; )SWID=([^;]+)/)||[])[1],swid=sw?decodeURIComponent(sw):'',tid=u.searchParams.get('teamId');const nm=t=>t.name||((t.location||'')+' '+(t.nickname||'')).trim()||('Team '+t.id);const it=((j.settings||{}).scoringSettings||{}).scoringItems||[],rc=it.find(i=>i.statId===53),rp=rc?rc.points:0;const teams=j.teams.map(t=>({n:nm(t),me:(tid?String(t.id)===tid:!!swid&&(t.owners||[]).indexOf(swid)>=0)?1:0,p:((t.roster||{}).entries||[]).map(e=>{const p=(e.playerPoolEntry||{}).player||{};return POS[p.defaultPositionId]?[p.fullName,POS[p.defaultPositionId]]:null}).filter(Boolean)}));const code='NMLv1'+JSON.stringify({lg:(j.settings||{}).name||'',sc:rp>=1?'ppr':rp>=0.5?'half':'std',teams});const o=document.createElement('div');o.setAttribute('style','position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;font:16px system-ui,sans-serif');o.innerHTML='<div style=\"background:#fff;color:#1b1b1b;border-radius:14px;max-width:440px;width:100%;padding:20px;box-sizing:border-box\"><b style=\"font-size:18px\">League ready for Fantasy Trade Lab</b><p style=\"margin:8px 0 12px;color:#555;font-size:14px\"></p><textarea readonly style=\"width:100%;height:70px;font:12px monospace;box-sizing:border-box\"></textarea><div style=\"display:flex;gap:8px;justify-content:flex-end;margin-top:12px\"><button data-x style=\"font:inherit;padding:8px 14px;border-radius:8px;border:1px solid #999;background:#fff\">Close</button><button data-c style=\"font:inherit;padding:8px 14px;border-radius:8px;border:0;background:#0B1F3A;color:#fff\">Copy code</button></div></div>';o.querySelector('p').textContent=teams.length+' teams found'+(teams.some(t=>t.me)?' (yours is marked)':'')+'. Copy the code, go back to the Fantasy page and paste it in the import box.';const ta=o.querySelector('textarea');ta.value=code;document.body.appendChild(o);o.querySelector('[data-x]').onclick=()=>o.remove();o.querySelector('[data-c]').onclick=async e=>{let ok=false;try{await navigator.clipboard.writeText(code);ok=true}catch(_){ta.focus();ta.select();try{ok=document.execCommand('copy')}catch(__){}}e.target.textContent=ok?'Copied \u2713':'Select the text and copy'};})();");
 $('f-bm').href=BM;$('f-bm').addEventListener('click',function(e){e.preventDefault();msg('Drag the button to your bookmarks bar, then click it while you\'re on your ESPN league page.')});
 $('f-bmc').addEventListener('click',function(){var m=$('f-bmm');function done(ok){m.textContent=ok?'Copied. Paste it as the bookmark\'s address.':'Couldn\'t copy automatically.'}
  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(BM).then(function(){done(true)},function(){done(false)});else done(false)});
@@ -1123,7 +1125,7 @@ function importLeague(txt){
  if(/^(ppr|half|std)$/.test(d.sc))F.sc=d.sc;
  var n=teams.length,sizes=[8,10,12,14,16];F.sz=sizes.reduce(function(a,b){return Math.abs(b-n)<Math.abs(a-n)?b:a});
  $('f-sc').value=F.sc;$('f-sz').value=String(F.sz);rescore();splitLeague();
- msg('Imported '+(F.lg.name||'your league')+': '+n+' teams, '+({ppr:'PPR',half:'half PPR',std:'standard'})[F.sc]+' scoring.'+(F.lg.known?'':' Pick your team below.')+(miss?' '+miss+(miss===1?' player':' players')+' without enough verified games '+(miss===1?'was':'were')+' left out.':'')+' Kickers and defenses aren\'t scored here.');
+ msg('Imported '+(F.lg.name||'your league')+': '+n+' teams, '+({ppr:'PPR',half:'half PPR',std:'standard'})[F.sc]+' scoring.'+(F.lg.known?'':' Pick your team below.')+(miss?' '+miss+(miss===1?' player':' players')+' without enough verified games '+(miss===1?'was':'were')+' left out.':'')+'');
  $('f-paste').value='';saveF();all();return true}
 function renderMine(){var el=$('f-mine'),L=F.lg;if(!L||!L.teams){el.innerHTML='';return}
  el.innerHTML='<label class="sm" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">'+(L.known?'Your team in '+esc(L.name||'this league')+':':'<b style="color:#E8601C;font-weight:600">Which team is yours?</b>')+' <select id="f-mine-s" class="fsel">'+L.teams.map(function(t,i){return '<option value="'+i+'"'+(i===L.mine?' selected':'')+'>'+esc(t.n)+'</option>'}).join('')+'</select></label>';
@@ -1131,7 +1133,7 @@ function renderMine(){var el=$('f-mine'),L=F.lg;if(!L||!L.teams){el.innerHTML=''
 $('f-paste').addEventListener('paste',function(){var el=this;setTimeout(function(){if(el.value.indexOf('NMLv1')>=0)importLeague(el.value);else if(matchText(el.value).length)$('f-imp').click()},0)});
 $('f-imp').addEventListener('click',function(){if(importLeague($('f-paste').value))return;var ids=matchText($('f-paste').value);if(!ids.length){msg('No players from the verified pool were found in that paste. Try adding them one at a time.');return}
  var n=0;ids.forEach(function(id){if(F.my.indexOf(id)<0){F.my.push(id);n++}F.tms.forEach(function(t){var i=t.r.indexOf(id);if(i>=0)t.r.splice(i,1)})});
- $('f-paste').value='';msg('Imported '+n+' players. Kickers and defenses aren\'t scored here, so they\'re skipped.');saveF();all()});
+ $('f-paste').value='';msg('Imported '+n+' players.');saveF();all()});
 $('f-clr').addEventListener('click',function(){F.my=[];F.give=[];F.lg=null;saveF();all()});
 $('f-my').addEventListener('click',function(e){var b=e.target.closest('[data-rm]');if(!b)return;var id=b.dataset.rm;F.my=F.my.filter(function(x){return x!==id});F.give=F.give.filter(function(x){return x!==id});saveF();all()});
 $('f-tms').addEventListener('click',function(e){var b=e.target.closest('[data-tm]');if(!b)return;if(b.dataset.tm==='new'){F.tms.push({n:'Team '+(F.tms.length+2),r:[]});F.ed=F.tms.length-1;saveF()}else F.ed=F.ed===+b.dataset.tm?-1:+b.dataset.tm;renderTeams();renderWith();if(F.ed>=0&&$('tm-n'))$('tm-n').focus()});
@@ -1362,7 +1364,7 @@ Promise.all([window.claude?claude.use('db'):null,window.claude?claude.use('user'
   renderAd();
   db.doc('site/rankings').onSnapshot(function(s){if(s.exists)renderRank(s.data())},function(){});
   ['NFC','AFC'].forEach(function(c){db.doc('site/rk-'+c).onSnapshot(function(s){if(s.exists){RK.p[c]=s.data();renderRank()}},function(){})});
-  ['QB','RB','WR','TE','meta'].forEach(function(k){db.doc('site/fp-'+k).onSnapshot(function(s){FP[k]=s.exists?s.data():null;build();all();if(ready())msg('');else if(k==='meta'&&!s.exists)msg('Player data is on its way: it appears after the bot\'s next verified update.')},function(e){msg('Could not load player data: '+(e&&e.message||e))})});
+  ['QB','RB','WR','TE','K','DST','meta'].forEach(function(k){db.doc('site/fp-'+k).onSnapshot(function(s){FP[k]=s.exists?s.data():null;build();all();if(ready())msg('');else if(k==='meta'&&!s.exists)msg('Player data is on its way: it appears after the bot\'s next verified update.')},function(e){msg('Could not load player data: '+(e&&e.message||e))})});
   if(S.owner)ADREQ.listen();
   ADREQ.badge();
   if(S.me)db.doc('adreq/'+S.me).onSnapshot(function(s){ADREQ.mine=s.exists?s.data():null},function(){});

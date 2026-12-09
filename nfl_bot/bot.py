@@ -50,9 +50,9 @@ class Bot:
         bot = cls(cfg, Store(cfg.db_path), games_src=espn, games_check_src=SportsDBSource(),
                   injury_src=espn, injury_check_src=sleeper,
                   stats_src=espn, stats_check_src=sleeper, week_src=[espn, sleeper])
-        if any(t in OFFICIAL_SITES for t in cfg.teams):
+        if any(t in OFFICIAL_SITES for t in cfg.covered):
             # Listed first: when it is one of the agreeing sources, its report text is shown.
-            bot.pairs["injuries"] = (OfficialSiteSource(cfg.teams, bot.current_week), *bot.pairs["injuries"])
+            bot.pairs["injuries"] = (OfficialSiteSource(cfg.covered, bot.current_week), *bot.pairs["injuries"])
         return bot
 
     # ------------------------------------------------------------------ helpers
@@ -179,7 +179,9 @@ class Bot:
         for wk in range(1, week + 1):  # backfill any missing earlier weeks once
             have = {r["scope"] for r in self.store.player_rankings(season, wk)}
             want = {div_scope(d) for d in self.cfg.rank_divisions}
-            if wk == week or not want <= have:   # also when a division was added later
+            # Also when a division was added later, or the week predates kicker and
+            # defense stats.
+            if wk == week or not want <= have or not self.store.has_position(season, wk, "DST"):
                 self.refresh_player_stats(season, wk)
                 self.rank(season, wk)
         self.publish(season)
