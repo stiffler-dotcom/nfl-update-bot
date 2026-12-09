@@ -5,7 +5,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .teams import DIVISIONS, canonical_division, canonical_team
+from .teams import DIVISIONS, TEAMS, canonical_division, canonical_team
 
 
 def _teams_from_env(var: str = "NFL_BOT_TEAMS", default: str = "CHI") -> set[str]:
@@ -16,13 +16,22 @@ def _teams_from_env(var: str = "NFL_BOT_TEAMS", default: str = "CHI") -> set[str
 
 
 def _rank_divisions_from_env() -> list[str]:
-    raw = os.environ.get("NFL_BOT_RANK_DIVISIONS", "NFC North,NFC East")
+    raw = os.environ.get("NFL_BOT_RANK_DIVISIONS", "ALL")
+    if raw.strip().upper() == "ALL":
+        return list(DIVISIONS)
     out = []
     for part in raw.split(","):
         d = canonical_division(part) if part.strip() else None
         if d and d not in out:
             out.append(d)
     return out or ["NFC North"]
+
+
+def _ticker_teams_from_env() -> set[str]:
+    raw = os.environ.get("NFL_BOT_TICKER_TEAMS", "ALL")
+    if raw.strip().upper() == "ALL":
+        return set(TEAMS)
+    return _teams_from_env("NFL_BOT_TICKER_TEAMS", "CHI")
 
 
 def _rank_teams_from_env() -> set[str]:
@@ -37,8 +46,11 @@ def _rank_teams_from_env() -> set[str]:
 class Config:
     # Teams whose games, injuries and players the bot follows. Start: Chicago Bears.
     teams: set[str] = field(default_factory=_teams_from_env)
+    # Teams the website's update bar covers (scores, injuries, rankings), one feed
+    # per team so each visitor's favorite team can be featured. Default: all 32.
+    ticker_teams: set[str] = field(default_factory=_ticker_teams_from_env)
     # Divisions whose weekly player rankings and rank history are published
-    # (the Rankings tab). Default: the NFC North and the NFC East.
+    # (the Rankings tab). Default: all eight.
     rank_divisions: list[str] = field(default_factory=_rank_divisions_from_env)
     rank_teams: set[str] = field(default_factory=_rank_teams_from_env)
 
@@ -46,6 +58,11 @@ class Config:
     def ranked(self) -> set[str]:
         div_teams = {t for d in self.rank_divisions for t in DIVISIONS[d]}
         return self.teams | self.rank_teams | div_teams
+
+    @property
+    def covered(self) -> set[str]:
+        """Teams whose injuries and update-bar items are checked."""
+        return self.teams | self.ticker_teams
     data_dir: Path = Path(os.environ.get("NFL_BOT_DATA", "data"))
     output_dir: Path = Path(os.environ.get("NFL_BOT_OUTPUT", "output"))
     upcoming_days: int = 7                 # how far ahead "upcoming game" items look

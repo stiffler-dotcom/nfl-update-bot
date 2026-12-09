@@ -49,7 +49,9 @@ site's shared database:
 
 | Document | Contents |
 |---|---|
-| `site/ticker` | update bar items, each with the sources that confirmed it |
+| `ticker/{TEAM}` | update bar items about one team, each with the sources that confirmed it |
+| `site/rk-NFC`, `site/rk-AFC` | player rankings for each conference (per team and per division) |
+| `prefs/{uid}` | a visitor's favorite team (written by the page) |
 | `site/rankings` | team power rankings; per ranked division: standings, rank history and player rankings (`divisions`, `history`, `players`) |
 | `site/ad`, `site/adfoot` | top and bottom ad bands, edited on the page by the owner (headline, line, https link, button, on/off) |
 | `site/state` | current fantasy week and when its lineups lock (first kickoff) |
@@ -107,7 +109,8 @@ writes the stand-alone update bar to `output/index.html`.
 | Variable | Default | Meaning |
 |---|---|---|
 | `NFL_BOT_TEAMS` | `CHI` | Teams the update bar follows, comma-separated |
-| `NFL_BOT_RANK_DIVISIONS` | `NFC North,NFC East` | Divisions on the Rankings tab: standings by power rank, rank history, per-team top 10 and a combined division top 15 |
+| `NFL_BOT_RANK_DIVISIONS` | `ALL` (all eight) | Divisions on the Rankings tab: standings by power rank, rank history, per-team top 10 and a combined division top 15 |
+| `NFL_BOT_TICKER_TEAMS` | `ALL` | Teams with an update-bar feed (`ticker/{TEAM}`); each visitor's favorite team is shown every other item |
 | `NFL_BOT_RANK_TEAMS` | (none) | Extra single teams to rank besides those divisions |
 | `NFL_BOT_DATA` | `data` | SQLite database and caches |
 | `NFL_BOT_OUTPUT` | `output` | Update bar output |

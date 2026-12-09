@@ -100,7 +100,7 @@ class Bot:
             self._report("games", results)
 
     def refresh_injuries(self) -> None:
-        teams = self.cfg.teams
+        teams = self.cfg.covered
         pair = self._fetch_both("injuries", lambda s: [i for i in s.injuries() if i.team in teams])
         if pair:
             results = verify_injuries(*pair)

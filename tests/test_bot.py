@@ -171,14 +171,20 @@ class EndToEnd(unittest.TestCase):
             page = demo.run_demo(cfg)
             self.assertTrue(Path(page).exists())
             store = Store(Path(tmp) / "demo.sqlite3")
-            items = ticker.build_items(store, cfg, 2026, demo.DEMO_NOW)
+            everything = ticker.build_items(store, cfg, 2026, demo.DEMO_NOW)
+            feeds = ticker.team_feeds(everything, cfg.covered)
+            self.assertEqual(len(feeds), 32)                   # one feed per team
+            gb = " | ".join(i["text"] for i in feeds["GB"])
+            self.assertIn("Rival Player", gb)                 # other teams are covered too ...
+            items = feeds["CHI"]
+            self.assertTrue(all("CHI" in i["teams"] for i in items))
             text = " | ".join(i["text"] for i in items)
             self.assertIn("LIVE CHI", text)
             self.assertIn("WILL MISS Week 14", text)          # Out player misses the live game
             self.assertIn("Devin Cole", text)
             self.assertNotIn("Chris Nolan", text)             # sources disagree -> held
             self.assertNotIn("Sam Ortiz", text)               # one source only -> held
-            self.assertNotIn("Rival Player", text)            # not a Bears player
+            self.assertNotIn("Rival Player", text)            # ... but stay out of the Bears feed
             self.assertTrue(all(len(i["verified_by"]) == 2 for i in items if i["type"] != "ranking"))
             names = {r["player"] for r in store.player_rankings(2026, 13)}
             self.assertNotIn("Tyler Shaw", names)             # stat line held -> not ranked

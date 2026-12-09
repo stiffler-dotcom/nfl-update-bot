@@ -38,64 +38,96 @@ def _move(rank, prev):
     return f"▲{prev - rank}" if prev > rank else f"▼{rank - prev}" if prev < rank else "–"
 
 
-def build_items(store: Store, cfg: Config, season: int, now: datetime | None = None) -> list[dict]:
+# Per team, at most this many "will miss" and "questionable" items (skill positions first).
+INJURY_CAP = 3
+_POS_ORDER = {p: i for i, p in enumerate(("QB", "RB", "WR", "TE", "K"))}
+
+
+def build_items(store: Store, cfg: Config, season: int, now: datetime | None = None,
+                teams: set[str] | None = None) -> list[dict]:
+    """Verified update-bar items for `teams` (default: every covered team).
+
+    Each item carries "teams": the team codes it is about, so the website can
+    show one team's items more often.
+    """
     now = now or datetime.now(timezone.utc)
-    teams = cfg.teams
+    teams = set(teams or cfg.covered)
     games = [g for g in store.games(season) if g["home"] in teams or g["away"] in teams]
     items = []
 
-    def add(kind, text, row):
-        items.append({"type": kind, "text": text, "verified_by": row["sources"].split(","),
-                      "verified_at": row["verified_at"]})
+    def add(kind, text, row, about):
+        items.append({"type": kind, "text": text, "teams": sorted(t for t in about if t in teams),
+                      "verified_by": row["sources"].split(","), "verified_at": row["verified_at"]})
 
     # Scores: live games, plus finals from the last 4 days
     for g in games:
+        both = (g["away"], g["home"])
         if g["status"] == IN_PROGRESS:
             add("score", f"LIVE {g['away']} {g['away_score']} – {g['home']} {g['home_score']}"
-                         + (f" ({g['detail']})" if g["detail"] else ""), g)
+                         + (f" ({g['detail']})" if g["detail"] else ""), g, both)
         elif g["status"] == FINAL and now - _dt(g["kickoff"]) <= timedelta(days=4):
-            add("score", f"FINAL {g['away']} {g['away_score']} – {g['home']} {g['home_score']}", g)
+            add("score", f"FINAL {g['away']} {g['away_score']} – {g['home']} {g['home_score']}", g, both)
 
     # Upcoming games
     upcoming = [g for g in games if g["status"] == SCHEDULED
                 and now <= _dt(g["kickoff"]) <= now + timedelta(days=cfg.upcoming_days)]
     next_game = {}  # the game an injured player misses: a live one, else the next scheduled
-    for g in games:
+    for g in sorted(games, key=lambda g: g["kickoff"]):
         if g["status"] in (IN_PROGRESS, SCHEDULED) and _dt(g["kickoff"]) >= now - timedelta(hours=5):
             for t in (g["home"], g["away"]):
                 if t in teams and t not in next_game:
                     next_game[t] = g
     for g in upcoming:
-        add("upcoming", f"Week {g['week']}: {g['away']} @ {g['home']} — {_et(g['kickoff'])}", g)
+        add("upcoming", f"Week {g['week']}: {g['away']} @ {g['home']} — {_et(g['kickoff'])}", g,
+            (g["away"], g["home"]))
 
-    # Injuries / players who will miss the next game
-    for i in store.injuries(teams):
+    # Injuries / players who will miss the next game (a few per team, skill positions first)
+    count: dict[tuple, int] = {}
+    injuries = sorted(store.injuries(teams), key=lambda i: (i["team"], _POS_ORDER.get(i["position"], 9), i["player"]))
+    for i in injuries:
         who = f"{i['player']} ({i['position']}, {i['team']})" if i["position"] else f"{i['player']} ({i['team']})"
         why = f" – {i['detail']}" if i["detail"] else ""
         g = next_game.get(i["team"])
-        if i["status"] in OUT_STATUSES:
+        kind = "missing" if i["status"] in OUT_STATUSES else "injury" if i["status"] in WATCH_STATUSES else None
+        if not kind:
+            continue
+        n = count.get((i["team"], kind), 0)
+        if n >= INJURY_CAP and i["team"] not in cfg.teams:
+            continue
+        count[(i["team"], kind)] = n + 1
+        if kind == "missing":
             when = f" Week {g['week']} {_vs(g, i['team'])}" if g else " next game"
-            add("missing", f"WILL MISS{when}: {who}, {i['status']}{why}", i)
-        elif i["status"] in WATCH_STATUSES:
-            add("injury", f"{i['status'].upper()}: {who}{why}", i)
+            add("missing", f"WILL MISS{when}: {who}, {i['status']}{why}", i, (i["team"],))
+        else:
+            add("injury", f"{i['status'].upper()}: {who}{why}", i, (i["team"],))
 
     # Rankings (latest week)
     wk = store.latest_ranked_week(season)
     if wk:
         for r in store.team_rankings(season, wk):
             if r["team"] in teams:
-                items.append({"type": "ranking", "verified_by": ["computed from verified results"],
-                              "verified_at": "", "text":
+                items.append({"type": "ranking", "teams": [r["team"]],
+                              "verified_by": ["computed from verified results"], "verified_at": "", "text":
                               f"POWER RANK (Wk {wk}): {TEAMS[r['team']]} #{r['rank']} "
                               f"({r['wins']}-{r['losses']}{'-' + str(r['ties']) if r['ties'] else ''}) "
                               f"{_move(r['rank'], r['prev_rank'])}"})
     pwk = store.latest_ranked_week(season, "player_rankings")
     if pwk:
-        for r in [r for r in store.player_rankings(season, pwk, "ALL") if r["team"] in teams][:3]:
-            items.append({"type": "ranking", "verified_by": ["computed from verified stats"], "verified_at": "",
-                          "text": f"TOP PLAYER #{r['rank']} (Wk {pwk}): {r['player']} ({r['position']}) "
+        top: dict[str, int] = {}
+        for r in store.player_rankings(season, pwk, "ALL"):
+            if r["team"] not in teams or top.get(r["team"], 0) >= (3 if r["team"] in cfg.teams else 2):
+                continue
+            top[r["team"]] = top.get(r["team"], 0) + 1
+            items.append({"type": "ranking", "teams": [r["team"]],
+                          "verified_by": ["computed from verified stats"], "verified_at": "",
+                          "text": f"TOP PLAYER #{r['rank']} (Wk {pwk}): {r['player']} ({r['position']}, {r['team']}) "
                                   f"{r['points']:.1f} pts"})
     return mix(items)
+
+
+def team_feeds(items: list[dict], teams) -> dict[str, list[dict]]:
+    """One mixed feed per team: every item about that team."""
+    return {t: mix([i for i in items if t in i["teams"]]) for t in sorted(teams)}
 
 
 MIX_ORDER = ("score", "missing", "injury", "ranking", "upcoming")
@@ -115,7 +147,7 @@ def mix(items: list[dict]) -> list[dict]:
 def write_outputs(store: Store, cfg: Config, season: int, now: datetime | None = None,
                   banner: str = "") -> Path:
     cfg.output_dir.mkdir(parents=True, exist_ok=True)
-    items = build_items(store, cfg, season, now)
+    items = build_items(store, cfg, season, now, cfg.teams)
     held = [h for h in store.held() if any(t in h["key"] for t in cfg.teams)]
     feed = {"generated_at": (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "teams": sorted(cfg.teams), "items": items, "held_count": len(held)}

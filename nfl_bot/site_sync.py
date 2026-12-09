@@ -5,8 +5,9 @@ documents to it. This module turns the bot's verified data into those documents
 and into a list of database writes:
 
   site/state     season, current fantasy week, when its lineups lock
-  site/ticker    update bar items (each confirmed by two or more sources)
-  site/rankings  team power rankings + followed-team player rankings
+  ticker/{TEAM}  update bar items about one team (each confirmed by two or more sources)
+  site/rankings  team power rankings, divisions and rank history
+  site/rk-NFC, site/rk-AFC  player rankings for each conference's teams and divisions
   weeks/w<N>     verified fantasy points for every player in week N
 
 Locking rules for fantasy points:
@@ -22,7 +23,7 @@ from datetime import datetime, timezone
 
 from . import rankings, ticker
 from .models import FINAL, POSTPONED, norm_name
-from .teams import DIVISIONS, TEAMS, div_scope
+from .teams import DIVISIONS, TEAMS, conference, div_scope
 from .verify import verify_stats
 
 
@@ -130,8 +131,10 @@ def build_docs(bot, existing: dict, now: datetime | None = None) -> dict[str, di
 
     # ---- update bar --------------------------------------------------------
     items = ticker.build_items(store, cfg, season, now)
-    held = [h for h in store.held() if any(t in h["key"] for t in cfg.teams)]
-    docs["site/ticker"] = {"items": items, "heldCount": len(held), "updatedAt": stamp}
+    for team, feed in ticker.team_feeds(items, cfg.covered).items():
+        # The page shows type, text and sources; the team is the doc itself.
+        slim = [{"type": i["type"], "text": i["text"], "verified_by": i["verified_by"]} for i in feed]
+        docs[f"ticker/{team}"] = {"team": team, "items": slim, "updatedAt": stamp}
 
     # ---- rankings ----------------------------------------------------------
     rk_week = store.latest_ranked_week(season)
@@ -147,18 +150,21 @@ def build_docs(bot, existing: dict, now: datetime | None = None) -> dict[str, di
                       for w in range(1, (rk_week or 0) + 1)
                       for r in store.team_rankings(season, w) if r["team"] == t]
     pwk = store.latest_ranked_week(season, "player_rankings")
-    players = []
+    players = {"NFC": [], "AFC": []}
     if pwk:
         for r in store.player_rankings(season, pwk):
             # Per team: overall top 10. Each division's combined list: top 15.
             if (r["scope"] == "ALL" and r["rank"] <= 10) or (r["scope"].startswith("DIV") and r["rank"] <= 15):
-                players.append({"scope": r["scope"], "rank": r["rank"], "player": r["player"],
-                                "team": r["team"], "pos": r["position"], "pts": r["points"],
-                                "season": r["season_points"], "prev": r["prev_rank"]})
+                players[conference(r["team"])].append(
+                    {"scope": r["scope"], "rank": r["rank"], "player": r["player"], "team": r["team"],
+                     "pos": r["position"], "pts": r["points"], "season": r["season_points"],
+                     "prev": r["prev_rank"]})
     docs["site/rankings"] = {"week": rk_week, "playerWeek": pwk, "teams": team_rows,
-                             "divisions": [{"name": d, "scope": div_scope(d), "teams": DIVISIONS[d]}
-                                           for d in cfg.rank_divisions],
-                             "history": history, "players": players, "updatedAt": stamp}
+                             "divisions": [{"name": d, "conf": d.split()[0], "scope": div_scope(d),
+                                            "teams": DIVISIONS[d]} for d in cfg.rank_divisions],
+                             "history": history, "updatedAt": stamp}
+    for conf, rows in players.items():
+        docs[f"site/rk-{conf}"] = {"conf": conf, "playerWeek": pwk, "players": rows, "updatedAt": stamp}
     return docs
 
 

@@ -28,6 +28,10 @@ DIVISIONS = {
 }
 
 
+def conference(team: str) -> str:
+    return next(d.split()[0] for d, ts in DIVISIONS.items() if team in ts)
+
+
 def div_scope(name: str) -> str:
     """Player-ranking scope for one division's combined list, e.g. "DIV:NFC North"."""
     return "DIV:" + name
