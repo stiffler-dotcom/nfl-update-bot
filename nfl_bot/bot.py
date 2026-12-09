@@ -107,7 +107,7 @@ class Bot:
             self._report("injuries", results)
 
     def refresh_player_stats(self, season: int, week: int) -> None:
-        pair = self._fetch_both("stats", lambda s: s.player_stats(season, week, self.cfg.teams))
+        pair = self._fetch_both("stats", lambda s: s.player_stats(season, week, self.cfg.ranked))
         if pair:
             results = verify_stats(*pair)
             self.store.save_results(results)
@@ -129,11 +129,18 @@ class Bot:
         prev = {r["team"]: r["rank"] for r in self.store.team_rankings(season, week - 1)}
         rows = rankings.team_power_rankings(self.store.games(season), week, prev)
         self.store.save_team_rankings(season, week, rows)
-        stats = self.store.player_stats(season, self.cfg.teams, week)
+        stats = self.store.player_stats(season, self.cfg.ranked, week)
         prev_p = {(r["scope"], r["player"], r["team"]): r["rank"]
                   for r in self.store.player_rankings(season, week - 1)}
-        prows = rankings.player_rankings(stats, week, prev_p)
-        self.store.save_player_rankings(season, week, prows)
+        prows = []
+        for team in sorted(self.cfg.ranked):   # each team's own rankings
+            prows += rankings.player_rankings([s for s in stats if s["team"] == team], week, prev_p)
+        # One combined list across all ranked teams (scope "DIV")
+        div = [dict(r, scope="DIV") for r in rankings.player_rankings(stats, week)
+               if r["scope"] == "ALL"]
+        for r in div:
+            r["prev_rank"] = prev_p.get(("DIV", r["player"], r["team"]))
+        self.store.save_player_rankings(season, week, prows + div)
         for r in rows:
             if r["team"] in self.cfg.teams:
                 log.info("Week %d power rank: %s #%d (prev %s)", week, r["team"], r["rank"], r["prev_rank"])

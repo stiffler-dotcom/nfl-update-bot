@@ -142,7 +142,7 @@ def build_docs(bot, existing: dict, now: datetime | None = None) -> dict[str, di
                               "w": r["wins"], "l": r["losses"], "t": r["ties"],
                               "pd": r["pf"] - r["pa"], "score": r["score"], "prev": r["prev_rank"]})
     history = {}
-    for t in cfg.teams:
+    for t in sorted(cfg.ranked):
         history[t] = [{"week": w, "rank": r["rank"]}
                       for w in range(1, (rk_week or 0) + 1)
                       for r in store.team_rankings(season, w) if r["team"] == t]
@@ -150,11 +150,13 @@ def build_docs(bot, existing: dict, now: datetime | None = None) -> dict[str, di
     players = []
     if pwk:
         for r in store.player_rankings(season, pwk):
-            if r["rank"] <= 10:
+            # Per team: overall top 10. Combined ranked teams: top 15.
+            if (r["scope"] == "ALL" and r["rank"] <= 10) or (r["scope"] == "DIV" and r["rank"] <= 15):
                 players.append({"scope": r["scope"], "rank": r["rank"], "player": r["player"],
                                 "team": r["team"], "pos": r["position"], "pts": r["points"],
                                 "season": r["season_points"], "prev": r["prev_rank"]})
     docs["site/rankings"] = {"week": rk_week, "playerWeek": pwk, "teams": team_rows,
+                             "division": sorted(cfg.ranked),
                              "history": history, "players": players, "updatedAt": stamp}
     return docs
 

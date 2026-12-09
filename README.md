@@ -105,7 +105,8 @@ writes the stand-alone update bar to `output/index.html`.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `NFL_BOT_TEAMS` | `CHI` | Teams to follow, comma-separated, e.g. `CHI,GB,DET,MIN` |
+| `NFL_BOT_TEAMS` | `CHI` | Teams the update bar follows, comma-separated |
+| `NFL_BOT_RANK_TEAMS` | `CHI,DET,GB,MIN` | Teams with player rankings and rank history on the Rankings tab (NFC North) |
 | `NFL_BOT_DATA` | `data` | SQLite database and caches |
 | `NFL_BOT_OUTPUT` | `output` | Update bar output |
 | `SPORTSDB_API_KEY` | `123` | TheSportsDB key (free key by default) |

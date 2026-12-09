@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NFL Matchup Lab</title>
-<meta name="claude:search" content="An interactive NFL matchup tool covering all 32 teams, plus a fantasy football league with a live snake draft, saved rosters, weekly lineups that lock at kickoff and a season running total from verified stats, a Chicago Bears update bar with scores, injuries and upcoming games, and weekly team and player power rankings. Tap two team helmets to see a win probability, projected yards for each team's QB, RB, TE and top two WR based on their last five games, a breakout and MVP report, and a defense report on sacks and yards allowed. Looks like a clean fantasy football and game-prediction dashboard.">
+<meta name="claude:search" content="An interactive NFL matchup tool covering all 32 teams, plus a fantasy football league with a live snake draft, saved rosters, weekly lineups that lock at kickoff and a season running total from verified stats, a Chicago Bears update bar with scores, injuries and upcoming games, and weekly team power rankings with an NFC North view of rank history and player rankings for the Bears, Lions, Packers and Vikings. Tap two team helmets to see a win probability, projected yards for each team's QB, RB, TE and top two WR based on their last five games, a breakout and MVP report, and a defense report on sacks and yards allowed. Looks like a clean fantasy football and game-prediction dashboard.">
 <style>
 :root{color-scheme:light dark;--bg:#FAF9F6;--text-primary:#1B1B1B;--text-secondary:#555;--text-muted:#7A7A7A;--text-danger:#B3261E;--border-strong:rgba(0,0,0,.28);--bg-neutral:rgba(0,0,0,.05);--font-sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 @media(prefers-color-scheme:dark){:root{--bg:#161616;--text-primary:#F2F2F2;--text-secondary:#B5B5B5;--text-muted:#8E8E8E;--text-danger:#FF8A80;--border-strong:rgba(255,255,255,.3);--bg-neutral:rgba(255,255,255,.08)}}
@@ -668,10 +668,18 @@ render();
 <div id="v-rank" style="display:none">
 <h2 style="font-size:18px;font-weight:600;margin:0 0 4px">Weekly rankings</h2>
 <p class="sm" style="margin:0 0 12px" id="rk-sub">Rankings load from the bot's verified results.</p>
-<div class="card" style="margin-bottom:12px"><p class="sec" style="margin-top:0">Bears power rank by week</p><div id="rk-hist" class="sm">No data yet.</div></div>
-<div class="card" style="margin-bottom:12px"><p class="sec" style="margin-top:0" id="rk-pt">Bears player rankings</p><div id="rk-pl" class="sm">No data yet.</div></div>
+<div class="card" style="margin-bottom:12px"><p class="sec" style="margin-top:0" id="rk-dt">NFC North</p><div class="scroll"><table class="rt" id="rk-div"></table></div></div>
+<div class="card" style="margin-bottom:12px"><p class="sec" style="margin-top:0">Power rank by week</p><p class="sm" style="margin:0 0 6px">Darker means higher in the league-wide ranking.</p><div class="scroll" id="rk-hist"><span class="sm">No data yet.</span></div></div>
+<div class="card" style="margin-bottom:12px"><p class="sec" style="margin-top:0" id="rk-pt">Player rankings</p><div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px" id="rk-tabs" role="tablist"></div><div id="rk-pl" class="sm">No data yet.</div></div>
 <div class="card"><p class="sec" style="margin-top:0" id="rk-tt">Team power rankings</p><div class="scroll"><table class="rt" id="rk-tm"></table></div>
-<p class="sm" style="margin:8px 0 0">Score: 45% win percentage, 25% point differential, 15% strength of schedule, 15% last three games. Every result was confirmed by two independent sources before it was counted.</p></div>
+<p class="sm" style="margin:8px 0 0">Score: 45% win percentage, 25% point differential, 15% strength of schedule, 15% last three games. Every result was confirmed by two independent sources before it was counted. Player rankings use half-PPR points from verified box scores.</p></div>
+<style>
+.hm{border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.hm th{font-size:12px;font-weight:500;color:var(--text-secondary);padding:3px 4px;text-align:center}
+.hm th.tn{text-align:left;padding-right:10px;white-space:nowrap}
+.hm td{width:34px;min-width:34px;height:28px;text-align:center;border:2px solid var(--bg);border-radius:4px;font-weight:600}
+.rt tr.dv td{background:var(--bg-neutral)}
+</style>
 </div>
 
 <div id="v-fan" style="display:none">
@@ -932,17 +940,37 @@ function renderBar(d){
  bar.style.display='block';
 }
 function move(r,p){return !p?'new':p>r?'▲'+(p-r):p<r?'▼'+(r-p):'–'}
+var RK={d:null,tab:'DIV'};
+function tname(k){return (T[k]&&T[k].n)||(k==='JAX'&&T.JAC?T.JAC.n:k)}
 function renderRank(d){
+ if(d)RK.d=d;d=RK.d;
  if(!d||!d.teams||!d.teams.length)return;
+ var div=d.division||['CHI'],inDiv=function(t){return div.indexOf(t)>=0};
  $('rk-sub').textContent='Through Week '+d.week+'. Updated '+fmtET(d.updatedAt)+'.';
+ $('rk-dt').textContent=div.length>1?'NFC North by power rank, Week '+d.week:'Bears, Week '+d.week;
+ $('rk-div').innerHTML='<tr><th>Div</th><th>Team</th><th class="n">League rank</th><th class="n">Record</th><th class="n">Pt diff</th><th class="n">Move</th></tr>'+d.teams.filter(function(r){return inDiv(r.team)}).map(function(r,i){
+  return '<tr'+(r.team==='CHI'?' class="me"':'')+'><td>'+(i+1)+'</td><td>'+esc(r.name)+'</td><td class="n">#'+esc(r.rank)+'</td><td class="n">'+esc(r.w)+'-'+esc(r.l)+(r.t?'-'+esc(r.t):'')+'</td><td class="n">'+(r.pd>0?'+':'')+esc(r.pd)+'</td><td class="n">'+move(r.rank,r.prev)+'</td></tr>'}).join('');
  $('rk-tt').textContent='Team power rankings, Week '+d.week;
  $('rk-tm').innerHTML='<tr><th>#</th><th>Team</th><th class="n">Record</th><th class="n">Pt diff</th><th class="n">Move</th></tr>'+d.teams.map(function(r){
-  return '<tr'+(r.team==='CHI'?' class="me"':'')+'><td>'+esc(r.rank)+'</td><td>'+esc(r.name)+'</td><td class="n">'+esc(r.w)+'-'+esc(r.l)+(r.t?'-'+esc(r.t):'')+'</td><td class="n">'+(r.pd>0?'+':'')+esc(r.pd)+'</td><td class="n">'+move(r.rank,r.prev)+'</td></tr>'}).join('');
- var hs=(d.history&&d.history.CHI)||[];
- $('rk-hist').innerHTML=hs.length?hs.map(function(h){var pct=Math.round((33-h.rank)/32*100);return '<div style="display:grid;grid-template-columns:44px minmax(0,1fr) 34px;gap:8px;align-items:center;margin:3px 0"><span class="sm">Wk '+esc(h.week)+'</span><div style="height:12px;background:var(--bg-neutral);border-radius:3px"><div style="height:100%;width:'+pct+'%;background:#E8601C;border-radius:3px"></div></div><span style="font-size:13px;font-weight:600;text-align:right">#'+esc(h.rank)+'</span></div>'}).join(''):'No data yet.';
- $('rk-pt').textContent='Bears player rankings, Week '+d.playerWeek;
- var groups=['ALL','QB','RB','WR','TE'];
- $('rk-pl').innerHTML='<div class="scroll"><table class="rt"><tr><th>#</th><th>Player</th><th>Pos</th><th class="n">Week pts</th><th class="n">Season</th><th class="n">Move</th></tr>'+(d.players||[]).filter(function(p){return p.scope==='ALL'}).map(function(p){return '<tr><td>'+esc(p.rank)+'</td><td>'+esc(p.player)+'</td><td>'+esc(p.pos)+'</td><td class="n">'+f1(p.pts)+'</td><td class="n">'+f1(p.season)+'</td><td class="n">'+move(p.rank,p.prev)+'</td></tr>'}).join('')+'</table></div>';
+  return '<tr class="'+(r.team==='CHI'?'me':inDiv(r.team)?'dv':'')+'"><td>'+esc(r.rank)+'</td><td>'+esc(r.name)+'</td><td class="n">'+esc(r.w)+'-'+esc(r.l)+(r.t?'-'+esc(r.t):'')+'</td><td class="n">'+(r.pd>0?'+':'')+esc(r.pd)+'</td><td class="n">'+move(r.rank,r.prev)+'</td></tr>'}).join('');
+ var H=d.history||{},order=d.teams.filter(function(r){return inDiv(r.team)}).map(function(r){return r.team}).filter(function(t){return H[t]&&H[t].length});
+ if(order.length){
+  var weeks=[];order.forEach(function(t){H[t].forEach(function(h){if(weeks.indexOf(h.week)<0)weeks.push(h.week)})});weeks.sort(function(a,b){return a-b});
+  var dark=matchMedia('(prefers-color-scheme: dark)').matches;
+  $('rk-hist').innerHTML='<table class="hm"><tr><th class="tn">Team</th>'+weeks.map(function(w){return '<th>'+esc(w)+'</th>'}).join('')+'</tr>'+order.map(function(t){
+   var by={};H[t].forEach(function(h){by[h.week]=h.rank});
+   return '<tr><th class="tn">'+esc(tname(t))+'</th>'+weeks.map(function(w){var r=by[w];if(!r)return '<td></td>';var a=0.12+0.88*(32-r)/31;
+    return '<td title="Week '+esc(w)+': #'+esc(r)+'" style="background:rgba(232,96,28,'+a.toFixed(2)+');color:'+(a>0.55?'#fff':(dark?'#F2F2F2':'#1B1B1B'))+'">'+esc(r)+'</td>'}).join('')+'</tr>'}).join('')+'</table><p class="sm" style="margin:6px 0 0">Columns are weeks; numbers are each team\'s league-wide power rank.</p>';
+ }
+ var P=d.players||[],tabs=[];
+ if(P.some(function(p){return p.scope==='DIV'}))tabs.push(['DIV','Division']);
+ div.forEach(function(t){if(P.some(function(p){return p.scope==='ALL'&&p.team===t}))tabs.push([t,tname(t)])});
+ if(!tabs.some(function(x){return x[0]===RK.tab}))RK.tab=tabs.length?tabs[0][0]:'DIV';
+ $('rk-pt').textContent='Player rankings, Week '+d.playerWeek;
+ $('rk-tabs').innerHTML=tabs.map(function(x){return '<button class="ftab'+(RK.tab===x[0]?' act':'')+'" role="tab" aria-selected="'+(RK.tab===x[0])+'" data-rk="'+esc(x[0])+'">'+esc(x[1])+'</button>'}).join('');
+ $('rk-tabs').querySelectorAll('[data-rk]').forEach(function(b){b.addEventListener('click',function(){RK.tab=b.getAttribute('data-rk');renderRank()})});
+ var rows=P.filter(function(p){return RK.tab==='DIV'?p.scope==='DIV':(p.scope==='ALL'&&p.team===RK.tab)}).sort(function(a,b){return a.rank-b.rank});
+ $('rk-pl').innerHTML=rows.length?'<div class="scroll"><table class="rt"><tr><th>#</th><th>Player</th>'+(RK.tab==='DIV'?'<th>Team</th>':'')+'<th>Pos</th><th class="n">Week pts</th><th class="n">Season</th><th class="n">Move</th></tr>'+rows.map(function(p){return '<tr'+(p.team==='CHI'&&RK.tab==='DIV'?' class="me"':'')+'><td>'+esc(p.rank)+'</td><td>'+esc(p.player)+'</td>'+(RK.tab==='DIV'?'<td>'+esc(p.team)+'</td>':'')+'<td>'+esc(p.pos)+'</td><td class="n">'+f1(p.pts)+'</td><td class="n">'+f1(p.season)+'</td><td class="n">'+move(p.rank,p.prev)+'</td></tr>'}).join('')+'</table></div>':'No verified player stats for this week yet.';
 }
 
 /* ---------- connect ---------- */

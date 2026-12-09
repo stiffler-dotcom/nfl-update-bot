@@ -92,7 +92,7 @@ def build_items(store: Store, cfg: Config, season: int, now: datetime | None = N
                               f"{_move(r['rank'], r['prev_rank'])}"})
     pwk = store.latest_ranked_week(season, "player_rankings")
     if pwk:
-        for r in store.player_rankings(season, pwk, "ALL")[:3]:
+        for r in [r for r in store.player_rankings(season, pwk, "ALL") if r["team"] in teams][:3]:
             items.append({"type": "ranking", "verified_by": ["computed from verified stats"], "verified_at": "",
                           "text": f"TOP PLAYER #{r['rank']} (Wk {pwk}): {r['player']} ({r['position']}) "
                                   f"{r['points']:.1f} pts"})
@@ -133,7 +133,8 @@ def _render(store, cfg, season, feed, held, banner) -> str:
     pwk = store.latest_ranked_week(season, "player_rankings")
     player_tables = ""
     for scope in ("ALL", *POSITIONS):
-        rows = store.player_rankings(season, pwk, scope) if pwk else []
+        rows = [r for r in (store.player_rankings(season, pwk, scope) if pwk else [])
+                if r["team"] in cfg.teams]
         if not rows:
             continue
         body = "".join(f"<tr><td>{r['rank']}</td><td>{e(r['player'])}</td><td>{r['position']}</td>"

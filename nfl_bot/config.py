@@ -8,17 +8,28 @@ from pathlib import Path
 from .teams import canonical_team
 
 
-def _teams_from_env() -> set[str]:
-    raw = os.environ.get("NFL_BOT_TEAMS", "CHI")
+def _teams_from_env(var: str = "NFL_BOT_TEAMS", default: str = "CHI") -> set[str]:
+    raw = os.environ.get(var, default)
     teams = {canonical_team(t) for t in raw.split(",") if t.strip()}
     teams.discard(None)
-    return teams or {"CHI"}
+    return teams or {canonical_team(t) for t in default.split(",")}
+
+
+def _rank_teams_from_env() -> set[str]:
+    return _teams_from_env("NFL_BOT_RANK_TEAMS", "CHI,DET,GB,MIN")
 
 
 @dataclass
 class Config:
     # Teams whose games, injuries and players the bot follows. Start: Chicago Bears.
     teams: set[str] = field(default_factory=_teams_from_env)
+    # Teams whose weekly player rankings and rank history are published
+    # (the Rankings tab). Default: the Bears' division, the NFC North.
+    rank_teams: set[str] = field(default_factory=_rank_teams_from_env)
+
+    @property
+    def ranked(self) -> set[str]:
+        return self.teams | self.rank_teams
     data_dir: Path = Path(os.environ.get("NFL_BOT_DATA", "data"))
     output_dir: Path = Path(os.environ.get("NFL_BOT_OUTPUT", "output"))
     upcoming_days: int = 7                 # how far ahead "upcoming game" items look
