@@ -15,6 +15,29 @@ TEAMS = {
     "TEN": "Tennessee Titans", "WAS": "Washington Commanders",
 }
 
+# Divisions shown on the Rankings tab, in display order within each.
+DIVISIONS = {
+    "NFC North": ["CHI", "DET", "GB", "MIN"],
+    "NFC East": ["DAL", "NYG", "PHI", "WAS"],
+    "NFC South": ["ATL", "CAR", "NO", "TB"],
+    "NFC West": ["ARI", "LAR", "SF", "SEA"],
+    "AFC North": ["BAL", "CIN", "CLE", "PIT"],
+    "AFC East": ["BUF", "MIA", "NE", "NYJ"],
+    "AFC South": ["HOU", "IND", "JAX", "TEN"],
+    "AFC West": ["DEN", "KC", "LV", "LAC"],
+}
+
+
+def div_scope(name: str) -> str:
+    """Player-ranking scope for one division's combined list, e.g. "DIV:NFC North"."""
+    return "DIV:" + name
+
+
+def canonical_division(value: str) -> str | None:
+    key = " ".join(value.split()).lower()
+    return next((d for d in DIVISIONS if d.lower() == key), None)
+
+
 _ALIASES = {
     "WSH": "WAS", "JAC": "JAX", "LA": "LAR", "STL": "LAR", "OAK": "LV", "LVR": "LV",
     "SD": "LAC", "GNB": "GB", "KAN": "KC", "NWE": "NE", "NOR": "NO", "SFO": "SF",

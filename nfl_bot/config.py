@@ -5,7 +5,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .teams import canonical_team
+from .teams import DIVISIONS, canonical_division, canonical_team
 
 
 def _teams_from_env(var: str = "NFL_BOT_TEAMS", default: str = "CHI") -> set[str]:
@@ -15,21 +15,37 @@ def _teams_from_env(var: str = "NFL_BOT_TEAMS", default: str = "CHI") -> set[str
     return teams or {canonical_team(t) for t in default.split(",")}
 
 
+def _rank_divisions_from_env() -> list[str]:
+    raw = os.environ.get("NFL_BOT_RANK_DIVISIONS", "NFC North,NFC East")
+    out = []
+    for part in raw.split(","):
+        d = canonical_division(part) if part.strip() else None
+        if d and d not in out:
+            out.append(d)
+    return out or ["NFC North"]
+
+
 def _rank_teams_from_env() -> set[str]:
-    return _teams_from_env("NFL_BOT_RANK_TEAMS", "CHI,DET,GB,MIN")
+    # Extra single teams to rank besides whole divisions (default none).
+    raw = os.environ.get("NFL_BOT_RANK_TEAMS", "")
+    teams = {canonical_team(t) for t in raw.split(",") if t.strip()}
+    teams.discard(None)
+    return teams
 
 
 @dataclass
 class Config:
     # Teams whose games, injuries and players the bot follows. Start: Chicago Bears.
     teams: set[str] = field(default_factory=_teams_from_env)
-    # Teams whose weekly player rankings and rank history are published
-    # (the Rankings tab). Default: the Bears' division, the NFC North.
+    # Divisions whose weekly player rankings and rank history are published
+    # (the Rankings tab). Default: the NFC North and the NFC East.
+    rank_divisions: list[str] = field(default_factory=_rank_divisions_from_env)
     rank_teams: set[str] = field(default_factory=_rank_teams_from_env)
 
     @property
     def ranked(self) -> set[str]:
-        return self.teams | self.rank_teams
+        div_teams = {t for d in self.rank_divisions for t in DIVISIONS[d]}
+        return self.teams | self.rank_teams | div_teams
     data_dir: Path = Path(os.environ.get("NFL_BOT_DATA", "data"))
     output_dir: Path = Path(os.environ.get("NFL_BOT_OUTPUT", "output"))
     upcoming_days: int = 7                 # how far ahead "upcoming game" items look

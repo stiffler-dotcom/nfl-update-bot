@@ -204,6 +204,37 @@ class EndToEnd(unittest.TestCase):
             self.assertTrue(before)
 
 
+class Divisions(unittest.TestCase):
+    def test_each_ranked_division_gets_its_own_player_list(self):
+        def line(name, team, yds):
+            return PlayerStats(2026, 1, name, team, "WR", {"rec": 5, "rec_yds": yds})
+        stats = [line("Bear One", "CHI", 90), line("Lion One", "DET", 80),
+                 line("Cowboy One", "DAL", 120), line("Eagle One", "PHI", 60),
+                 line("Saint One", "NO", 200)]
+
+        class Src:
+            def __init__(self, n): self.name = n
+            def player_stats(self, season, week, teams=None):
+                return [s for s in stats if not teams or s.team in teams]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Config(teams={"CHI"}, rank_divisions=["NFC North", "NFC East"], rank_teams=set(),
+                         data_dir=Path(tmp), output_dir=Path(tmp))
+            self.assertIn("DAL", cfg.ranked)
+            self.assertNotIn("NO", cfg.ranked)
+            store = Store(":memory:")
+            a, b = Src("A"), Src("B")
+            bot = Bot(cfg, store, games_src=a, games_check_src=b, injury_src=a, injury_check_src=b,
+                      stats_src=a, stats_check_src=b, week_src=[a])
+            bot.refresh_player_stats(2026, 1)
+            bot.rank(2026, 1)
+            east = store.player_rankings(2026, 1, "DIV:NFC East")
+            north = store.player_rankings(2026, 1, "DIV:NFC North")
+            self.assertEqual([r["player"] for r in east], ["Cowboy One", "Eagle One"])
+            self.assertEqual([r["player"] for r in north], ["Bear One", "Lion One"])
+            self.assertFalse(any(r["team"] == "NO" for r in store.player_rankings(2026, 1)))
+
+
 if __name__ == "__main__":
     unittest.main()
 

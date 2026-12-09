@@ -21,6 +21,7 @@ from . import rankings, ticker
 from .config import Config
 from .models import FINAL, IN_PROGRESS, POSTPONED
 from .storage import Store
+from .teams import DIVISIONS, div_scope
 from .verify import verify_games, verify_injuries, verify_stats
 
 log = logging.getLogger("nfl_bot")
@@ -135,11 +136,16 @@ class Bot:
         prows = []
         for team in sorted(self.cfg.ranked):   # each team's own rankings
             prows += rankings.player_rankings([s for s in stats if s["team"] == team], week, prev_p)
-        # One combined list across all ranked teams (scope "DIV")
-        div = [dict(r, scope="DIV") for r in rankings.player_rankings(stats, week)
-               if r["scope"] == "ALL"]
-        for r in div:
-            r["prev_rank"] = prev_p.get(("DIV", r["player"], r["team"]))
+        # One combined list per ranked division (scope "DIV:<division>")
+        div = []
+        for name in self.cfg.rank_divisions:
+            scope, members = div_scope(name), set(DIVISIONS[name])
+            rows_d = [dict(r, scope=scope) for r in
+                      rankings.player_rankings([s for s in stats if s["team"] in members], week)
+                      if r["scope"] == "ALL"]
+            for r in rows_d:
+                r["prev_rank"] = prev_p.get((scope, r["player"], r["team"]))
+            div += rows_d
         self.store.save_player_rankings(season, week, prows + div)
         for r in rows:
             if r["team"] in self.cfg.teams:
@@ -171,7 +177,9 @@ class Bot:
             log.warning("no completed, fully verified week yet; rankings skipped")
             return
         for wk in range(1, week + 1):  # backfill any missing earlier weeks once
-            if wk == week or not self.store.player_rankings(season, wk):
+            have = {r["scope"] for r in self.store.player_rankings(season, wk)}
+            want = {div_scope(d) for d in self.cfg.rank_divisions}
+            if wk == week or not want <= have:   # also when a division was added later
                 self.refresh_player_stats(season, wk)
                 self.rank(season, wk)
         self.publish(season)

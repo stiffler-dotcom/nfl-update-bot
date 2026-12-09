@@ -22,7 +22,7 @@ from datetime import datetime, timezone
 
 from . import rankings, ticker
 from .models import FINAL, POSTPONED, norm_name
-from .teams import TEAMS
+from .teams import DIVISIONS, TEAMS, div_scope
 from .verify import verify_stats
 
 
@@ -150,13 +150,14 @@ def build_docs(bot, existing: dict, now: datetime | None = None) -> dict[str, di
     players = []
     if pwk:
         for r in store.player_rankings(season, pwk):
-            # Per team: overall top 10. Combined ranked teams: top 15.
-            if (r["scope"] == "ALL" and r["rank"] <= 10) or (r["scope"] == "DIV" and r["rank"] <= 15):
+            # Per team: overall top 10. Each division's combined list: top 15.
+            if (r["scope"] == "ALL" and r["rank"] <= 10) or (r["scope"].startswith("DIV") and r["rank"] <= 15):
                 players.append({"scope": r["scope"], "rank": r["rank"], "player": r["player"],
                                 "team": r["team"], "pos": r["position"], "pts": r["points"],
                                 "season": r["season_points"], "prev": r["prev_rank"]})
     docs["site/rankings"] = {"week": rk_week, "playerWeek": pwk, "teams": team_rows,
-                             "division": sorted(cfg.ranked),
+                             "divisions": [{"name": d, "scope": div_scope(d), "teams": DIVISIONS[d]}
+                                           for d in cfg.rank_divisions],
                              "history": history, "players": players, "updatedAt": stamp}
     return docs
 
