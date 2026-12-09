@@ -73,9 +73,9 @@ kickoff and carry over until changed.
 
 Site: NFL Matchup Lab, artifact `4ff953d7-9d3c-450f-9f54-1b7df38ce59e`.
 
-1. Query the site database's `site` and `weeks` collections, saving each result
-   to a file (one JSON object per line with id, data, version).
-2. `python3 -m nfl_bot sync --query site=<site file> --query weeks=<weeks file> --out ops.json`
+1. Query the site database's `site`, `weeks` and `ticker` collections, saving
+   each result to a file (one JSON object per line with id, data, version).
+2. `python3 -m nfl_bot sync --query site=<site file> --query weeks=<weeks file> --query ticker=<ticker file> --out ops.json`
 3. Apply the writes in `ops.json` to the site database (at most 50 per call).
    Each write of an existing document carries `ifVersion`; if one is refused
    because the document changed, start again from step 1 once.
