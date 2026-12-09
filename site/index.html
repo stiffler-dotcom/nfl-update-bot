@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NFL Matchup Lab</title>
+<meta name="claude:search" content="An interactive NFL matchup tool covering all 32 teams, plus a fantasy football league with a live snake draft, saved rosters, weekly lineups that lock at kickoff and a season running total from verified stats, a Chicago Bears update bar with scores, injuries and upcoming games, and weekly team and player power rankings. Tap two team helmets to see a win probability, projected yards for each team's QB, RB, TE and top two WR based on their last five games, a breakout and MVP report, and a defense report on sacks and yards allowed. Looks like a clean fantasy football and game-prediction dashboard.">
+<style>
+:root{color-scheme:light dark;--bg:#FAF9F6;--text-primary:#1B1B1B;--text-secondary:#555;--text-muted:#7A7A7A;--text-danger:#B3261E;--border-strong:rgba(0,0,0,.28);--bg-neutral:rgba(0,0,0,.05);--font-sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+@media(prefers-color-scheme:dark){:root{--bg:#161616;--text-primary:#F2F2F2;--text-secondary:#B5B5B5;--text-muted:#8E8E8E;--text-danger:#FF8A80;--border-strong:rgba(255,255,255,.3);--bg-neutral:rgba(255,255,255,.08)}}
+body{margin:0;background:var(--bg);color:var(--text-primary);font-family:var(--font-sans);line-height:1.5}
+main{max-width:760px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:24px;font-weight:600;margin:0 0 4px}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+button{font-family:inherit;font-size:14px;color:var(--text-primary);background:transparent;border:1px solid var(--border-strong);border-radius:8px;padding:6px 12px;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.ubar{position:sticky;top:0;z-index:5;background:#0B1F3A;color:#fff;overflow:hidden;white-space:nowrap;border-bottom:3px solid #E8601C}
+.utrack{display:inline-block;padding:10px 0;animation:uscroll 60s linear infinite}
+.ubar:hover .utrack,.ubar:focus-within .utrack{animation-play-state:paused}
+@keyframes uscroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.ui{margin:0 22px;font-size:14px}.ui b{font-size:11px;font-weight:600;letter-spacing:.04em;padding:2px 6px;border-radius:3px;margin-right:6px;background:#36435c}
+.ui i{font-style:normal;font-size:11px;color:#a9b6cc;margin-left:8px}
+.ui-score b{background:#1e7d3a}.ui-missing b{background:#b3261e}.ui-injury b{background:#b85c00}.ui-upcoming b{background:#1a5fc4}.ui-ranking b{background:#E8601C}
+@media (prefers-reduced-motion:reduce){.ubar{white-space:normal}.utrack{animation:none;padding:8px 12px}.utrack>span[aria-hidden]{display:none}}
+</style>
+</head>
+<body>
+<div id="ubar" class="ubar" style="display:none" aria-label="Bears update bar, verified by two sources"><div class="utrack" id="utrack"></div></div>
+<main>
+<h1>NFL Matchup Lab</h1>
+<p style="margin:0 0 12px;font-size:14px;color:var(--text-secondary)">Win probability, projected yards and breakout picks for any two teams, built from each team's last five games.</p>
+<div style="display:flex;gap:8px;margin:0 0 16px" role="tablist"><button id="nv-m" role="tab">Matchups</button><button id="nv-f" role="tab">Fantasy</button><button id="nv-r" role="tab">Rankings</button></div>
+<div id="v-match">
+<h2 class="sr-only">Tap any two of the 32 NFL team helmets, switching between the NFC and AFC divisions, to fill the away and home slots, then use the swap button to switch home field. Shows a win probability, the reason, projected yards with each player's last five games, a breakout report, and a defense report with sacks and yards allowed over the last five games.</h2>
+<style>
+.tk{display:flex;align-items:center;justify-content:center;cursor:pointer;user-select:none;-webkit-user-select:none}
+.tk.on{opacity:.35}
+.cell{display:flex;flex-direction:column;align-items:center;gap:0;width:100%;min-width:0}
+.cell .tk{width:100%}
+.cell svg{width:100%;max-width:100px;height:auto}
+.divs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:16px}
+.dv{border:0.5px solid var(--border-strong);border-radius:12px;padding:8px 6px 6px;min-width:0}
+.cell .nm{font-size:12px;color:var(--text-secondary)}
+.grp{font-size:12px;color:var(--text-muted);margin:0 0 4px 4px}
+.row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 4px;justify-items:center}
+.slot{flex:1;min-height:150px;border:1.5px dashed var(--border-strong);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--text-muted);font-size:13px;box-sizing:border-box;padding:6px 0}
+.slot.full{border-style:solid;cursor:pointer}
+#res p{font-size:14px;line-height:1.6;margin:0}
+#res ul{margin:6px 0 0;padding-left:18px;font-size:14px;line-height:1.6}
+#res ul ul{margin:2px 0 8px}
+#res li{margin-bottom:4px}
+.card{border:0.5px solid var(--border-strong);border-radius:10px;padding:10px 12px;background:var(--bg-neutral)}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sec{font-size:14px;font-weight:500;margin:18px 0 6px}
+.sm{font-size:12px;color:var(--text-secondary);line-height:1.5}
+.big{font-size:20px;font-weight:500;line-height:1.2}
+</style>
+<div id="wrap" style="position:relative;padding:4px 0 8px">
+  <p style="font-size:13px;color:var(--text-secondary);margin:0 0 10px">Records through games played Dec 7. Switch between NFC and AFC, then tap two helmets to fill Away, then Home. Tap a helmet again to remove it.</p>
+  <div style="display:flex;gap:6px;margin-bottom:10px"><button id="cf0" style="flex:1;padding:6px 10px;font-size:13px">NFC</button><button id="cf1" style="flex:1;padding:6px 10px;font-size:13px">AFC</button></div>
+  <div class="divs" id="g0">
+    <div class="dv"><p class="grp">NFC North</p><div class="row" id="r0"></div></div>
+    <div class="dv"><p class="grp">NFC East</p><div class="row" id="r4"></div></div>
+    <div class="dv"><p class="grp">NFC South</p><div class="row" id="r5"></div></div>
+    <div class="dv"><p class="grp">NFC West</p><div class="row" id="r6"></div></div>
+  </div>
+  <div class="divs" id="g1" style="display:none">
+    <div class="dv"><p class="grp">AFC East</p><div class="row" id="r2"></div></div>
+    <div class="dv"><p class="grp">AFC North</p><div class="row" id="r3"></div></div>
+    <div class="dv"><p class="grp">AFC South</p><div class="row" id="r1"></div></div>
+    <div class="dv"><p class="grp">AFC West</p><div class="row" id="r7"></div></div>
+  </div>
+  <div style="display:flex;gap:8px;align-items:stretch">
+    <div class="slot" id="s0">Away</div>
+    <div style="align-self:center;display:flex;flex-direction:column;align-items:center;gap:6px">
+      <span style="font-size:13px;color:var(--text-muted)">at</span>
+      <button id="swap" aria-label="Swap home and away" style="padding:6px 10px;font-size:13px">⇄ Swap</button>
+    </div>
+    <div class="slot" id="s1">Home</div>
+  </div>
+  <div id="res" style="margin-top:16px;display:none">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px">
+      <span id="n0" style="font-size:14px;font-weight:500"></span>
+      <span id="n1" style="font-size:14px;font-weight:500"></span>
+    </div>
+    <div style="display:flex;height:34px;border-radius:8px;overflow:hidden;background:var(--bg-neutral)">
+      <div id="b0" style="width:50%;display:flex;align-items:center;padding-left:10px;font-size:15px;font-weight:500;transition:width .5s;box-sizing:border-box"></div>
+      <div id="b1" style="width:50%;display:flex;align-items:center;justify-content:flex-end;padding-right:10px;font-size:15px;font-weight:500;transition:width .5s;box-sizing:border-box"></div>
+    </div>
+    <p id="why" style="margin-top:12px"></p>
+    <p id="meet" style="margin-top:8px;font-size:13px;color:var(--text-secondary)"></p>
+    <p style="margin-top:14px"><b style="font-weight:500">Matchup edges</b></p>
+    <ul id="edg"></ul>
+    <p style="margin-top:14px"><b style="font-weight:500">Projected yards</b></p>
+    <ul id="proj"></ul>
+    <div id="brk"></div>
+    <div id="dfn"></div>
+    <p style="font-size:12px;color:var(--text-muted);margin-top:6px">Projection: each player's last five games, weighted toward the most recent (5-4-3-2-1, skipping games missed), then adjusted for the matchup: the opponent's pass and rush yards allowed over its last five (recent games weighted more) and its sack rate, which trims QB, TE and WR output against a heavy pass rush and lifts it against a light one. Game script shifts volume: the favorite leans on the run, the underdog throws more. A defense that has tightened or loosened over its last two games moves the number a little more. The same matchup edge also moves the win probability. Numbers are rounded to the nearest 5. DNP means did not appear in the box score. Breakout and MVP picks use the same projection compared with each player's simple five-game average and recent trend; MVP compares projected yards with a typical starter (QB 240, RB 70, WR 70, TE 45). Defense numbers cover each team's last five games played, the same window as the player logs.</p>
+  </div>
+  <button id="reset" style="margin-top:12px;display:none">Reset</button>
+</div>
+<script>
+var T={
+CHI:{c:0,n:'Bears',rec:'10-2',pd:87,l4:4,p:'#0B1F3A',s:'#E8601C',pa:223,ra:137.4,
+ qb:['Caleb Williams',[234,345,181,279,247]],te:['Colston Loveland',[null,5,29,54,65]],rb:["D'Andre Swift",[35,65,51,31,69]],w1:['Rome Odunze',[129,87,45,60,87]],w2:['Luther Burden III',[35,44,10,97,56]]},
+MIN:{c:0,n:'Vikings',rec:'9-3',pd:52,l4:3,p:'#4F2683',s:'#FFC62F',pa:230.2,ra:106.4,
+ qb:['Kirk Cousins',[382,186,235,207,null]],te:['T.J. Hockenson',[68,73,55,null,33]],rb:['Jordan Mason',[55,58,38,59,35]],w1:['Justin Jefferson',[219,74,86,74,58]],w2:['Tai Felton',[33,0,42,33,null]]},
+GB:{c:0,n:'Packers',rec:'7-5',pd:5,l4:2,p:'#1F4D2B',s:'#FFB612',pa:198,ra:158.4,
+ qb:['Jordan Love',[344,198,220,372,288]],te:['Tucker Kraft',[17,24,19,1,53]],rb:['Josh Jacobs',[69,null,null,5,39]],w1:['Matthew Golden',[136,39,70,164,79]],w2:['Christian Watson',[103,65,37,171,113]]},
+DET:{c:0,n:'Lions',rec:'9-3',pd:72,l4:3,p:'#0076B6',s:'#B0B7BC',pa:217.6,ra:86.6,
+ qb:['Jared Goff',[258,313,279,303,170]],te:['Sam LaPorta',[23,44,62,16,32]],rb:['Jahmyr Gibbs',[34,205,98,153,74]],w1:['Amon-Ra St. Brown',[61,146,37,98,86]],w2:['Jameson Williams',[28,68,93,50,31]]},
+JAC:{c:1,n:'Jaguars',rec:'8-4',pd:119,l4:2,p:'#006778',s:'#D7A22A',pa:189.6,ra:113,
+ qb:['Trevor Lawrence',[149,258,301,352,242]],te:['Brenton Strange',[null,58,16,9,22]],rb:['Ameer Abdullah',[51,43,null,null,30]],w1:['Jakobi Meyers',[83,60,85,34,65]],w2:['Josh Cameron',[15,58,44,67,6]]},
+HOU:{c:1,n:'Texans',rec:'5-7',pd:37,l4:2,p:'#03202F',s:'#A71930',pa:242,ra:93.4,
+ qb:['C.J. Stroud',[238,346,194,211,384]],te:['Dalton Schultz',[5,26,11,11,42]],rb:['Woody Marks',[45,13,null,50,70]],w1:['Nico Collins',[15,102,58,94,55]],w2:['Xavier Hutchinson',[83,11,13,58,29]]},
+IND:{c:1,n:'Colts',rec:'3-9',pd:-90,l4:1,p:'#002C5F',s:'#A2AAAD',pa:251.6,ra:148.6,
+ qb:['Daniel Jones',[null,144,108,180,144]],te:['Tyler Warren',[63,22,1,44,18]],rb:['Jonathan Taylor',[133,21,83,46,23]],w1:['Anthony Gould',[61,48,28,16,null]],w2:['Ashton Dulin',[0,30,30,55,null]]},
+TEN:{c:1,n:'Titans',rec:'2-10',pd:-103,l4:1,p:'#4B92DB',s:'#0C2340',pa:327.4,ra:114.3,
+ qb:['Cam Ward',[285,253,248,231,304]],te:['Gunnar Helm',[0,25,14,23,76]],rb:['Tony Pollard',[105,75,110,33,117]],w1:['Carnell Tate',[187,141,58,null,null]],w2:['Xavier Restrepo',[49,7,5,31,null]]},
+BUF:{c:2,n:'Bills',rec:'10-2',pd:106,l4:3,p:'#00338D',s:'#C60C30',pa:193,ra:94.4,
+ qb:['Josh Allen',[217,81,304,196,234]],te:['Dalton Kincaid',[41,13,null,58,28]],rb:['James Cook',[53,117,89,157,107]],w1:['Khalil Shakir',[90,33,101,26,58]],w2:['DJ Moore',[35,15,91,90,25]]},
+MIA:{c:2,n:'Dolphins',rec:'1-11',pd:-135,l4:0,p:'#008E97',s:'#FC4C02',pa:227.6,ra:115.4,
+ qb:['Kyle McCord',[162,218,102,209,null]],te:['Greg Dulcich',[20,48,12,0,14]],rb:['Ollie Gordon II',[32,65,69,76,55]],w1:['Caleb Douglas',[70,49,30,71,70]],w2:['Malik Washington',[null,13,30,50,21]]},
+NE:{c:2,n:'Patriots',rec:'7-5',pd:6,l4:2,p:'#002244',s:'#C60C30',pa:258,ra:134.2,
+ qb:['Tommy DeVito',[265,188,81,21,null]],te:['Eli Raridon',[61,69,6,52,5]],rb:['Rhamondre Stevenson',[92,109,4,32,82]],w1:['DeMario Douglas',[76,18,4,102,76]],w2:['Mack Hollins',[42,32,48,36,null]]},
+NYJ:{c:2,n:'Jets',rec:'4-8',pd:-46,l4:2,p:'#125740',s:'#E6E6E6',pa:206.8,ra:138.8,
+ qb:['Geno Smith',[243,176,148,165,290]],te:['Mason Taylor',[50,25,20,11,19]],rb:['Braelon Allen',[54,75,40,33,147]],w1:['Garrett Wilson',[94,39,106,null,83]],w2:['Adonai Mitchell',[65,30,59,0,142]]},
+BAL:{c:3,n:'Ravens',rec:'4-8',pd:-55,l4:0,p:'#241773',s:'#C9A227',pa:252,ra:121,
+ qb:['Jacoby Brissett',[251,276,340,null,null]],te:['Mark Andrews',[20,14,82,19,14]],rb:['Derrick Henry',[83,94,10,57,53]],w1:['Zay Flowers',[110,97,74,6,0]],w2:['Rashod Bateman',[0,67,42,6,22]]},
+CIN:{c:3,n:'Bengals',rec:'8-4',pd:76,l4:2,p:'#D9440B',s:'#1B1B1B',pa:209,ra:133,
+ qb:['Joe Burrow',[306,141,300,409,271]],te:['Mike Gesicki',[12,11,77,9,11]],rb:['Chase Brown',[26,27,6,44,57]],w1:["Ja'Marr Chase",[172,15,31,231,155]],w2:['Tee Higgins',[null,null,43,66,32]]},
+CLE:{c:3,n:'Browns',rec:'7-5',pd:-18,l4:2,p:'#4A2C12',s:'#FF5A1F',pa:230,ra:116,
+ qb:['Shedeur Sanders',[209,null,null,297,null]],te:['Harold Fannin Jr.',[61,52,91,42,154]],rb:['Quinshon Judkins',[57,42,38,43,25]],w1:['KC Concepcion Jr.',[84,62,21,85,37]],w2:['Jerry Jeudy',[12,70,74,37,0]]},
+PIT:{c:3,n:'Steelers',rec:'8-4',pd:38,l4:2,p:'#1E2328',s:'#FFB612',pa:257,ra:67,
+ qb:['Mason Rudolph',[286,142,null,null,null]],te:['Pat Freiermuth',[28,1,39,35,35]],rb:['Jaylen Warren',[63,46,28,15,143]],w1:['DK Metcalf',[59,36,2,54,4]],w2:['Germie Bernard',[7,58,40,0,30]]},
+DAL:{c:4,n:'Cowboys',rec:'5-8',pd:-2,l4:1,p:'#003594',s:'#B0B7BC',pa:257.0,ra:144.2,
+ qb:['Dak Prescott',[193,291,325,343,335]],te:['Brevyn Spann-Ford',[25,15,5,26,20]],rb:['Javonte Williams',[32,101,67,63,101]],w1:['CeeDee Lamb',[99,134,132,72,195]],w2:['George Pickens',[23,67,102,145,null]]},
+NYG:{c:4,n:'Giants',rec:'7-4-1',pd:6,l4:2,p:'#0B2265',s:'#A71930',pa:245.0,ra:120.2,
+ qb:['J.J. McCarthy',[238,268,173,293,127]],te:['Isaiah Likely',[57,30,35,127,53]],rb:['Cam Skattebo',[null,53,34,78,null]],w1:['Malachi Fields',[24,140,25,62,40]],w2:['Malik Nabers',[27,77,55,44,43]]},
+PHI:{c:4,n:'Eagles',rec:'4-8',pd:-70,l4:2,p:'#004C54',s:'#A5ACAF',pa:249.6,ra:122.6,
+ qb:['Joe Milton',[155,331,141,169,null]],te:['Dallas Goedert',[null,9,38,50,30]],rb:['Saquon Barkley',[100,7,75,22,30]],w1:['DeVonta Smith',[60,200,41,null,null]],w2:['Makai Lemon',[21,51,3,61,57]]},
+WAS:{c:4,n:'Commanders',rec:'5-6-1',pd:-22,l4:3,p:'#5A1414',s:'#FFB612',pa:254.0,ra:107.6,
+ qb:['Jayden Daniels',[null,160,289,249,274]],te:['Chig Okonkwo',[12,28,66,24,57]],rb:['Austin Ekeler',[5,30,41,26,16]],w1:['Stefon Diggs',[30,66,45,83,51]],w2:['Antonio Williams',[null,32,122,42,25]]},
+ATL:{c:5,n:'Falcons',rec:'3-9',pd:-79,l4:0,p:'#A71930',s:'#1B1B1B',pa:212.6,ra:153.2,
+ qb:['Michael Penix Jr.',[null,175,286,162,125]],te:['Kyle Pitts Sr.',[44,19,50,23,6]],rb:['Bijan Robinson',[18,151,71,100,76]],w1:['Drake London',[88,108,109,68,8]],w2:['Jahan Dotson',[null,null,63,16,95]]},
+CAR:{c:5,n:'Panthers',rec:'6-6',pd:-10,l4:3,p:'#0085CA',s:'#101820',pa:281.0,ra:117.8,
+ qb:['Bryce Young',[255,304,254,200,276]],te:['Darren Waller',[31,14,42,24,90]],rb:['Chuba Hubbard',[92,220,120,92,79]],w1:['Tetairoa McMillan',[94,77,71,35,56]],w2:['Jalen Coker',[10,162,47,0,29]]},
+NO:{c:5,n:'Saints',rec:'3-9',pd:-65,l4:0,p:'#2B2B2B',s:'#D3BC8D',pa:232.6,ra:110.8,
+ qb:['Tyler Shough',[null,238,222,187,265]],te:['Noah Fant',[20,9,19,null,12]],rb:['Travis Etienne Jr.',[124,69,76,14,null]],w1:['Chris Olave',[9,129,102,30,98]],w2:['Jordyn Tyson',[38,38,6,80,30]]},
+TB:{c:5,n:'Buccaneers',rec:'4-8',pd:4,l4:1,p:'#C8102E',s:'#FF7900',pa:235.2,ra:108.2,
+ qb:['Baker Mayfield',[234,323,187,243,0]],te:['Cade Otton',[58,60,8,25,null]],rb:['Bucky Irving',[118,157,100,125,170]],w1:['Emeka Egbuka',[57,74,18,38,null]],w2:['Ted Hurst III',[37,46,56,null,0]]},
+ARI:{c:6,n:'Cardinals',rec:'4-8',pd:-135,l4:1,p:'#97233F',s:'#FFB612',pa:212.6,ra:129.4,
+ qb:['Kedon Slovis',[309,98,null,null,null]],te:['Trey McBride',[64,67,54,37,54]],rb:['Tyler Allgeier',[141,83,23,14,46]],w1:['Harrison Wallace III',[114,29,57,9,null]],w2:['Reggie Virgil',[114,null,null,null,25]]},
+LAR:{c:6,n:'Rams',rec:'7-5',pd:67,l4:3,p:'#003594',s:'#FFA300',pa:230.4,ra:59.4,
+ qb:['Matthew Stafford',[126,140,249,228,157]],te:['Tyler Higbee',[33,14,17,13,14]],rb:['Blake Corum',[110,205,119,58,73]],w1:['Puka Nacua',[null,null,null,150,80]],w2:['Konata Mumpfield',[33,69,81,20,0]]},
+SEA:{c:6,n:'Seahawks',rec:'7-5',pd:71,l4:3,p:'#002244',s:'#69BE28',pa:198.8,ra:83.6,
+ qb:['Sam Darnold',[137,211,null,null,188]],te:['AJ Barner',[34,16,19,7,23]],rb:['Zach Charbonnet',[111,70,94,86,29]],w1:['Jaxon Smith-Njigba',[32,138,171,51,118]],w2:['Cooper Kupp',[12,38,34,32,7]]},
+SF:{c:6,n:'49ers',rec:'10-1',pd:117,l4:4,p:'#AA0000',s:'#B3995D',pa:254.4,ra:72.2,
+ qb:['Brock Purdy',[308,null,255,389,232]],te:['George Kittle',[58,55,34,74,58]],rb:['Christian McCaffrey',[95,81,62,62,87]],w1:['Keenan Allen',[99,13,38,61,null]],w2:['Mike Evans',[54,39,109,null,null]]},
+DEN:{c:7,n:'Broncos',rec:'9-3',pd:35,l4:3,p:'#FB4F14',s:'#002244',pa:233.6,ra:99.6,
+ qb:['Bo Nix',[258,169,225,237,222]],te:['Evan Engram',[0,null,74,33,0]],rb:['Jonah Coleman',[93,72,129,57,104]],w1:['Pat Bryant',[115,42,32,56,null]],w2:['Jaylen Waddle',[44,53,61,22,39]]},
+KC:{c:7,n:'Chiefs',rec:'9-3',pd:112,l4:3,p:'#E31837',s:'#FFB81C',pa:162.6,ra:116.6,
+ qb:['Patrick Mahomes',[315,174,324,348,242]],te:['Travis Kelce',[14,71,74,30,72]],rb:['Emmett Johnson',[30,96,143,101,34]],w1:['Rashee Rice',[52,19,53,82,49]],w2:['Josh Downs',[86,13,59,53,null]]},
+LAC:{c:7,n:'Chargers',rec:'1-11',pd:-131,l4:1,p:'#0080C6',s:'#FFC20E',pa:265.8,ra:106.6,
+ qb:['Justin Herbert',[189,null,131,129,193]],te:['Charlie Kolar',[6,0,8,16,31]],rb:['Omarion Hampton',[49,119,93,105,60]],w1:['Ladd McConkey',[112,38,37,null,null]],w2:['Tre\' Harris',[9,57,28,86,null]]},
+LV:{c:7,n:'Raiders',rec:'5-7',pd:-49,l4:1,p:'#2B2B2B',s:'#A5ACAF',pa:251.4,ra:143.2,
+ qb:['Fernando Mendoza',[174,267,143,null,null]],te:['Michael Mayer',[73,4,16,37,53]],rb:['Ashton Jeanty',[108,169,64,20,73]],w1:['Tre Tucker',[24,50,9,55,0]],w2:['Jack Bech',[3,88,10,9,null]]}
+};
+var H2H={
+'CHI-DET':[4,'The Bears beat the Lions 39-35 on Nov 26'],
+'CHI-GB':[-24,'The Packers beat the Bears 31-7 on Oct 11'],
+'CHI-MIN':[-6,'The Vikings beat the Bears 9-3 on Sep 20'],
+'DET-GB':[3,'The Lions beat the Packers 20-17 on Oct 25'],
+'DET-MIN':[4,'The Lions beat the Vikings 19-15 on Nov 1'],
+'GB-MIN':[-18.5,'The Vikings swept the Packers, 39-22 and 30-10'],
+'CHI-JAC':[18,'The Bears beat the Jaguars 27-9 on Dec 6'],
+'IND-MIN':[-6,'The Vikings beat the Colts 16-10 on Oct 25'],
+'HOU-JAC':[3,'The Texans beat the Jaguars 34-31 on Oct 18'],
+'IND-JAC':[-35,'The Jaguars beat the Colts 42-7 on Nov 1'],
+'JAC-TEN':[17,'The Jaguars swept the Titans, 40-23 and 37-20'],
+'HOU-IND':[10.5,'The Texans and Colts split, 19-17 Colts and 26-3 Texans'],
+'HOU-TEN':[23,'The Texans beat the Titans 26-3 on Oct 11'],
+'IND-TEN':[-6,'The Titans beat the Colts 26-20 on Oct 18'],
+'BUF-NE':[-2.5,'The Patriots swept the Bills, 29-26 and 26-24'],
+'BUF-MIA':[17,'The Bills beat the Dolphins 26-9 on Nov 22'],
+'BUF-NYJ':[19,'The Bills beat the Jets 31-12 on Nov 15'],
+'MIA-NE':[-5,'The Patriots beat the Dolphins 24-19 on Nov 1'],
+'MIA-NYJ':[-4,'The Dolphins and Jets split, 28-25 Dolphins and 23-12 Jets'],
+'NE-NYJ':[7,'The Patriots beat the Jets 26-19 on Oct 18'],
+'BUF-DET':[10,'The Bills beat the Lions 41-31 on Sep 17'],
+'BUF-HOU':[5,'The Bills beat the Texans 36-31 on Sep 13'],
+'BUF-MIN':[17,'The Bills beat the Vikings 23-6 on Nov 9'],
+'DET-NYJ':[7,'The Lions beat the Jets 31-24 on Sep 27'],
+'DET-NE':[25,'The Lions beat the Patriots 35-10 on Nov 15'],
+'DET-MIA':[10,'The Lions beat the Dolphins 19-9 on Nov 8'],
+'CHI-NE':[6,'The Bears beat the Patriots 30-24 on Oct 22'],
+'CHI-NYJ':[11,'The Bears beat the Jets 23-12 on Oct 4'],
+'GB-NE':[18,'The Packers beat the Patriots 45-27 on Nov 8'],
+'GB-NYJ':[3,'The Packers beat the Jets 20-17 on Sep 20'],
+'MIA-MIN':[-5,'The Vikings beat the Dolphins 15-10 on Oct 4'],
+'IND-MIA':[2,'The Colts beat the Dolphins 24-22 on Nov 15'],
+'JAC-NE':[29,'The Jaguars beat the Patriots 35-6 on Sep 27'],
+'NYJ-TEN':[13,'The Jets beat the Titans 23-10 on Sep 13'],
+'BAL-CIN':[-22,'The Bengals beat the Ravens 35-13 on Oct 25'],
+'BAL-CLE':[-3,'The Browns beat the Ravens 13-10 on Oct 18'],
+'CIN-PIT':[8.5,'The Bengals and Steelers split, 30-27 Steelers and 38-18 Bengals'],
+'CLE-PIT':[-9,'The Browns and Steelers split, 27-24 Browns and 27-6 Steelers'],
+'CIN-CLE':[-17,'The Browns beat the Bengals 27-10 on Dec 6'],
+'BAL-BUF':[-26,'The Bills beat the Ravens 36-10 on Nov 1'],
+'BAL-HOU':[-3,'The Texans beat the Ravens 26-23 in overtime on Nov 29'],
+'BAL-IND':[18,'The Ravens beat the Colts 41-23 on Sep 13'],
+'BAL-JAC':[-23,'The Jaguars beat the Ravens 33-10 on Nov 5'],
+'BAL-TEN':[6,'The Ravens beat the Titans 24-18 on Oct 4'],
+'CIN-HOU':[14,'The Bengals beat the Texans 20-6 on Sep 20'],
+'CIN-JAC':[-5,'The Jaguars beat the Bengals 22-17 on Oct 4'],
+'CIN-MIA':[7,'The Bengals beat the Dolphins 31-24 on Oct 11'],
+'CIN-TEN':[7,'The Bengals beat the Titans 43-36 in overtime on Nov 1'],
+'CLE-HOU':[3,'The Browns beat the Texans 27-24 on Nov 15'],
+'CLE-JAC':[-24,'The Jaguars beat the Browns 34-10 on Sep 13'],
+'CLE-NYJ':[-5,'The Jets beat the Browns 17-12 on Oct 11'],
+'CLE-TEN':[3,'The Browns beat the Titans 27-24 on Oct 25'],
+'HOU-PIT':[-3,'The Steelers beat the Texans 13-10 on Dec 6'],
+'IND-PIT':[-12,'The Steelers beat the Colts 34-22 on Oct 11'],
+'NE-PIT':[17,'The Patriots beat the Steelers 20-3 on Sep 20'],
+'ARI-DAL':[3,'The Cardinals beat the Cowboys 33-30 on Nov 1'],
+'ARI-DEN':[-14,'The Broncos beat the Cardinals 30-16 on Oct 25'],
+'ARI-DET':[-24,'The Lions beat the Cardinals 45-21 on Oct 11'],
+'ARI-KC':[-27,'The Chiefs beat the Cardinals 34-7 on Nov 22'],
+'ARI-LAC':[12,'The Cardinals beat the Chargers 26-14 on Sep 13'],
+'ARI-LAR':[-13,'The Cardinals and Rams split, 18-16 Cardinals and 34-6 Rams'],
+'ARI-NYG':[-12,'The Giants beat the Cardinals 36-24 on Oct 4'],
+'ARI-PHI':[1,'The Cardinals beat the Eagles 39-38 on Dec 6'],
+'ARI-SEA':[-19,'The Seahawks swept the Cardinals, 31-7 and 17-3'],
+'ARI-WAS':[-10,'The Commanders beat the Cardinals 27-17 on Nov 29'],
+'ATL-BAL':[-7,'The Ravens beat the Falcons 30-23 on Oct 11'],
+'ATL-CAR':[-31,'The Panthers beat the Falcons 34-3 on Sep 20'],
+'ATL-CHI':[-8,'The Bears beat the Falcons 31-23 on Oct 18'],
+'ATL-CIN':[-17,'The Bengals beat the Falcons 34-17 on Nov 8'],
+'ATL-DET':[-8,'The Lions beat the Falcons 20-12 on Dec 6'],
+'ATL-GB':[21,'The Falcons beat the Packers 35-14 on Sep 24'],
+'ATL-KC':[-22,'The Chiefs beat the Falcons 35-13 on Nov 15'],
+'ATL-MIN':[-14,'The Vikings beat the Falcons 28-14 on Nov 29'],
+'ATL-NO':[21,'The Falcons beat the Saints 45-24 on Oct 5'],
+'ATL-PIT':[-7,'The Steelers beat the Falcons 20-13 on Sep 13'],
+'ATL-SF':[9,'The Falcons beat the 49ers 29-20 on Oct 25'],
+'ATL-TB':[-16,'The Buccaneers beat the Falcons 16-0 on Nov 1'],
+'BAL-CAR':[-2,'The Panthers beat the Ravens 35-33 on Nov 22'],
+'BAL-DAL':[3,'The Ravens beat the Cowboys 34-31 on Sep 27'],
+'BAL-LAC':[-3,'The Chargers beat the Ravens 23-20 on Nov 16'],
+'BAL-NO':[-7,'The Saints beat the Ravens 24-17 on Sep 20'],
+'BUF-KC':[3,'The Bills beat the Chiefs 13-10 on Nov 26'],
+'BUF-LAC':[8,'The Bills beat the Chargers 24-16 on Sep 27'],
+'BUF-LAR':[3,'The Bills beat the Rams 37-34 on Oct 12'],
+'BUF-LV':[3,'The Bills beat the Raiders 33-30 on Oct 18'],
+'CAR-CHI':[-22,'The Bears beat the Panthers 59-37 on Sep 13'],
+'CAR-CLE':[-3,'The Browns beat the Panthers 21-18 on Sep 27'],
+'CAR-DEN':[-5,'The Broncos beat the Panthers 26-21 on Nov 8'],
+'CAR-DET':[6,'The Panthers beat the Lions 32-26 on Oct 4'],
+'CAR-GB':[-8,'The Packers beat the Panthers 27-19 on Oct 29'],
+'CAR-MIN':[-13,'The Vikings beat the Panthers 30-17 on Dec 6'],
+'CAR-NO':[3,'The Panthers beat the Saints 20-17 on Nov 15'],
+'CAR-PHI':[11,'The Panthers beat the Eagles 25-14 on Oct 18'],
+'CAR-TB':[-6,'The Panthers and Buccaneers split, 43-13 Buccaneers and 38-20 Panthers'],
+'CHI-NO':[8,'The Bears beat the Saints 21-13 on Nov 22'],
+'CHI-PHI':[20,'The Bears beat the Eagles 27-7 on Sep 28'],
+'CHI-SEA':[17,'The Bears beat the Seahawks 34-17 on Nov 2'],
+'CHI-TB':[3,'The Bears beat the Buccaneers 27-24 on Nov 8'],
+'CIN-NO':[10,'The Bengals beat the Saints 19-9 on Nov 29'],
+'CIN-TB':[6,'The Bengals beat the Buccaneers 33-27 on Sep 13'],
+'CIN-WAS':[-2,'The Commanders beat the Bengals 22-20 on Nov 23'],
+'CLE-LV':[-3,'The Raiders beat the Browns 16-13 on Nov 29'],
+'CLE-NO':[-1,'The Saints beat the Browns 23-22 on Nov 8'],
+'CLE-TB':[4,'The Browns beat the Buccaneers 23-19 on Sep 20'],
+'DAL-GB':[-10,'The Packers beat the Cowboys 23-13 on Oct 18'],
+'DAL-HOU':[4,'The Cowboys beat the Texans 34-30 on Oct 4'],
+'DAL-IND':[4,'The Cowboys beat the Colts 27-23 on Nov 8'],
+'DAL-NYG':[-8,'The Giants beat the Cowboys 28-20 on Sep 13'],
+'DAL-PHI':[8,'The Cowboys and Eagles split, 38-21 Cowboys and 39-38 Eagles'],
+'DAL-SEA':[-26,'The Seahawks beat the Cowboys 36-10 on Dec 7'],
+'DAL-SF':[-6,'The 49ers beat the Cowboys 46-40 on Nov 15'],
+'DAL-TB':[-8,'The Buccaneers beat the Cowboys 24-16 on Oct 8'],
+'DAL-TEN':[21,'The Cowboys beat the Titans 51-30 on Nov 22'],
+'DAL-WAS':[17,'The Cowboys beat the Commanders 37-20 on Sep 20'],
+'DEN-JAC':[7,'The Broncos beat the Jaguars 20-13 on Sep 20'],
+'DEN-KC':[-8.5,'The Broncos and Chiefs split, 31-10 Chiefs and 28-24 Broncos'],
+'DEN-LAC':[6,'The Broncos beat the Chargers 23-17 on Oct 11'],
+'DEN-LAR':[4,'The Broncos beat the Rams 30-26 on Sep 27'],
+'DEN-LV':[14,'The Broncos beat the Raiders 38-24 on Nov 22'],
+'DEN-MIA':[31,'The Broncos beat the Dolphins 41-10 on Dec 6'],
+'DEN-PIT':[-22,'The Steelers beat the Broncos 27-5 on Nov 27'],
+'DEN-SEA':[3,'The Broncos beat the Seahawks 17-14 on Oct 15'],
+'DEN-SF':[-10,'The 49ers beat the Broncos 24-14 on Oct 4'],
+'DET-NO':[1,'The Lions beat the Saints 31-30 on Sep 13'],
+'DET-TB':[10,'The Lions beat the Buccaneers 31-21 on Nov 22'],
+'GB-LAR':[-13,'The Rams beat the Packers 26-13 on Nov 25'],
+'GB-NO':[13,'The Packers beat the Saints 33-20 on Dec 6'],
+'GB-TB':[3,'The Packers beat the Buccaneers 17-14 on Oct 4'],
+'HOU-LAC':[22,'The Texans beat the Chargers 44-22 on Nov 8'],
+'HOU-NYG':[-6,'The Giants beat the Texans 27-21 on Oct 25'],
+'IND-KC':[-3,'The Chiefs beat the Colts 33-30 on Sep 20'],
+'IND-NYG':[-4,'The Giants beat the Colts 34-30 on Nov 29'],
+'IND-WAS':[17,'The Colts beat the Commanders 30-13 on Oct 4'],
+'JAC-NYG':[-5,'The Giants beat the Jaguars 23-18 on Nov 22'],
+'JAC-PHI':[2,'The Jaguars beat the Eagles 19-17 on Oct 11'],
+'KC-LAC':[16,'The Chiefs beat the Chargers 22-6 on Oct 18'],
+'KC-LAR':[7,'The Chiefs beat the Rams 17-10 on Dec 3'],
+'KC-LV':[3,'The Chiefs beat the Raiders 30-27 on Oct 4'],
+'KC-MIA':[14,'The Chiefs beat the Dolphins 24-10 on Sep 27'],
+'KC-NYJ':[23,'The Chiefs beat the Jets 35-12 on Nov 8'],
+'KC-SEA':[-17,'The Seahawks beat the Chiefs 20-3 on Oct 25'],
+'LAC-LAR':[-15,'The Rams beat the Chargers 24-9 on Nov 1'],
+'LAC-LV':[-12,'The Raiders beat the Chargers 26-14 on Sep 20'],
+'LAC-NE':[-25,'The Patriots beat the Chargers 35-10 on Nov 29'],
+'LAC-NYJ':[-3,'The Jets beat the Chargers 27-24 on Nov 22'],
+'LAC-SEA':[-7,'The Seahawks beat the Chargers 30-23 on Oct 4'],
+'LAC-TB':[-8,'The Buccaneers beat the Chargers 20-12 on Dec 6'],
+'LAR-LV':[14,'The Rams beat the Raiders 35-21 on Oct 25'],
+'LAR-NYG':[22,'The Rams beat the Giants 28-6 on Sep 21'],
+'LAR-PHI':[4,'The Rams beat the Eagles 24-20 on Oct 4'],
+'LAR-SF':[-20,'The 49ers beat the Rams 27-7 on Sep 10'],
+'LAR-WAS':[7,'The Rams beat the Commanders 20-13 on Nov 8'],
+'LV-MIA':[14,'The Raiders beat the Dolphins 27-13 on Sep 13'],
+'LV-NE':[-28,'The Patriots beat the Raiders 45-17 on Oct 11'],
+'LV-NO':[8,'The Raiders beat the Saints 35-27 on Sep 27'],
+'LV-NYJ':[5,'The Raiders beat the Jets 38-33 on Nov 1'],
+'LV-SEA':[-8,'The Seahawks beat the Raiders 21-13 on Nov 15'],
+'LV-SF':[-21,'The 49ers beat the Raiders 38-17 on Nov 8'],
+'MIA-SF':[-22,'The 49ers beat the Dolphins 35-13 on Sep 20'],
+'MIN-NO':[10,'The Vikings beat the Saints 23-13 on Oct 11'],
+'MIN-SF':[-25,'The 49ers beat the Vikings 35-10 on Nov 22'],
+'MIN-TB':[7,'The Vikings beat the Buccaneers 23-16 on Sep 27'],
+'NE-SEA':[-3,'The Seahawks beat the Patriots 13-10 on Sep 9'],
+'NO-NYG':[7,'The Saints beat the Giants 34-27 on Oct 18'],
+'NO-PIT':[-6,'The Steelers beat the Saints 16-10 on Oct 25'],
+'NYG-PHI':[8,'The Giants beat the Eagles 19-11 on Nov 8'],
+'NYG-SF':[-10,'The 49ers beat the Giants 33-23 on Dec 6'],
+'NYG-TEN':[5,'The Giants beat the Titans 12-7 on Sep 27'],
+'NYG-WAS':[-1.5,'The Giants and Commanders split, 27-27 tie and 24-21 Commanders'],
+'PHI-PIT':[3,'The Eagles beat the Steelers 19-16 on Nov 22'],
+'PHI-TEN':[4,'The Eagles beat the Titans 24-20 on Sep 20'],
+'PHI-WAS':[-7.5,'The Eagles and Commanders split, 24-22 Eagles and 27-10 Commanders'],
+'PIT-TB':[7,'The Steelers beat the Buccaneers 26-19 on Oct 18'],
+'SEA-SF':[-3,'The 49ers swept the Seahawks, 32-29 and 20-17'],
+'SEA-WAS':[-2,'The Commanders beat the Seahawks 33-31 on Sep 27'],
+'SF-WAS':[6,'The 49ers beat the Commanders 23-17 on Oct 19'],
+'TEN-WAS':[7,'The Titans beat the Commanders 27-20 on Dec 6']
+};
+var NEXT={
+'CHI-DET':'Next meeting: Jan 3 at Chicago.',
+'CHI-GB':'Next meeting: Dec 25 at Chicago. The official listing has the Bears 52%, Packers 48%.',
+'CHI-MIN':'Next meeting: Jan 10 at Minnesota.',
+'DET-GB':'Next meeting: Jan 10 at Green Bay.',
+'DET-MIN':'Next meeting: Dec 20 at Minnesota.',
+'DET-TEN':'Next meeting: Dec 13 at Detroit. The official listing has the Lions 78%, Titans 22%.',
+'GB-HOU':'Next meeting: Jan 4 at Green Bay.',
+'HOU-JAC':'Next meeting: Dec 20 at Houston.',
+'IND-TEN':'Next meeting: Dec 20 at Tennessee.',
+'IND-JAC':'Next meeting: Jan 10 at Indianapolis.',
+'HOU-TEN':'Next meeting: Jan 10 at Houston.',
+'BUF-GB':'Next meeting: Dec 13 at Green Bay. The official listing has the Bills 57%, Packers 43%.',
+'BUF-CHI':'Next meeting: Dec 19 at Buffalo.',
+'CHI-MIA':'Next meeting: Dec 13 at Miami. The official listing has the Bears 95%, Dolphins 5%.',
+'GB-MIA':'Next meeting: Dec 20 at Green Bay.',
+'MIN-NE':'Next meeting: Dec 10 at New England. The official listing has the Vikings 68%, Patriots 32%.',
+'MIN-NYJ':'Next meeting: Jan 3 at New York (Jets).',
+'BUF-MIA':'Next meeting: Jan 3 at Miami.',
+'BUF-NYJ':'Next meeting: Jan 10 at Buffalo.',
+'MIA-NE':'Next meeting: Jan 10 at New England.',
+'NE-NYJ':'Next meeting: Dec 27 at New York (Jets).',
+'BAL-PIT':'Next meetings: Dec 20 at Pittsburgh and Jan 10 at Baltimore.',
+'BAL-CLE':'Next meeting: Dec 27 at Baltimore.',
+'BAL-CIN':'Next meeting: Dec 31 at Cincinnati.',
+'CIN-CLE':'Next meeting: Jan 10 at Cincinnati.',
+'JAC-PIT':'Next meeting: Dec 14 at Jacksonville. The official listing has the Jaguars 73%, Steelers 27%.',
+'CIN-IND':'Next meeting: Dec 27 at Indianapolis.',
+'CLE-IND':'Next meeting: Jan 3 at Cleveland.',
+'PIT-TEN':'Next meeting: Jan 3 at Tennessee.',
+'ARI-LV':'Next meeting: Jan 3 at Arizona.',
+'ARI-NO':'Next meeting: Dec 27 at New Orleans.',
+'ARI-NYJ':'Next meeting: Dec 20 at Arizona. The official listing has the Jets 61%, Cardinals 39%.',
+'ARI-SF':'Next meeting: Jan 10 at Arizona.',
+'ATL-CAR':'Next meeting: Jan 10 at Carolina.',
+'ATL-CLE':'Next meeting: Dec 13 at Cleveland. The official listing has the Browns 66%, Falcons 34%.',
+'ATL-NO':'Next meeting: Jan 3 at Atlanta.',
+'ATL-TB':'Next meeting: Dec 27 at Atlanta.',
+'ATL-WAS':'Next meeting: Dec 20 at Washington. The official listing has the Commanders 68%, Falcons 32%.',
+'BAL-TB':'Next meeting: Dec 13 at Baltimore. The official listing has the Ravens 55%, Buccaneers 45%.',
+'BUF-DEN':'Next meeting: Dec 25 at Denver. The official listing has the Bills 54%, Broncos 46%.',
+'CAR-CIN':'Next meeting: Dec 20 at Carolina. The official listing has the Bengals 63%, Panthers 37%.',
+'CAR-NO':'Next meeting: Dec 13 at Carolina. The official listing has the Panthers 68%, Saints 32%.',
+'CAR-PIT':'Next meeting: Dec 27 at Pittsburgh.',
+'CAR-SEA':'Next meeting: Jan 3 at Carolina.',
+'CIN-KC':'Next meeting: Dec 13 at Cincinnati. The official listing has the Chiefs 57%, Bengals 43%.',
+'CLE-NYG':'Next meeting: Dec 20 at New York (Giants). The official listing has the Giants 57%, Browns 43%.',
+'DAL-JAC':'Next meeting: Dec 27 at Dallas.',
+'DAL-LAR':'Next meeting: Dec 20 at Los Angeles (Rams). The official listing has the Rams 71%, Cowboys 29%.',
+'DAL-NYG':'Next meeting: Jan 3 at Dallas.',
+'DAL-WAS':'Next meeting: Jan 10 at Washington.',
+'DEN-LAC':'Next meeting: Jan 10 at Denver.',
+'DEN-LV':'Next meeting: Dec 20 at Las Vegas. The official listing has the Broncos 67%, Raiders 33%.',
+'DEN-NE':'Next meeting: Jan 3 at New England.',
+'DEN-NYJ':'Next meeting: Dec 13 at New York (Jets). The official listing has the Broncos 57%, Jets 43%.',
+'DET-NYG':'Next meeting: Dec 28 at Detroit.',
+'HOU-PHI':'Next meeting: Dec 24 at Philadelphia. The official listing has the Eagles 54%, Texans 46%.',
+'HOU-WAS':'Next meeting: Dec 13 at Washington. The official listing has the Texans 58%, Commanders 43%.',
+'IND-PHI':'Next meeting: Dec 13 at Philadelphia. The official listing has the Eagles 57%, Colts 43%.',
+'JAC-WAS':'Next meeting: Jan 3 at Jacksonville.',
+'KC-LAC':'Next meeting: Jan 3 at Los Angeles (Chargers).',
+'KC-LV':'Next meeting: Jan 10 at Kansas City.',
+'KC-NE':'Next meeting: Dec 21 at Kansas City. The official listing has the Chiefs 81%, Patriots 19%.',
+'KC-SF':'Next meeting: Dec 27 at Kansas City.',
+'LAC-LV':'Next meeting: Dec 13 at Las Vegas. The official listing has the Raiders 59%, Chargers 41%.',
+'LAC-MIA':'Next meeting: Dec 27 at Miami.',
+'LAC-SF':'Next meeting: Dec 17 at Los Angeles (Chargers). The official listing has the 49ers 89%, Chargers 11%.',
+'LAR-SEA':'Next meetings: Dec 25 at Seattle and Jan 10 at Los Angeles (Rams).',
+'LAR-SF':'Next meeting: Dec 13 at San Francisco. The official listing has the 49ers 70%, Rams 30%.',
+'LAR-TB':'Next meeting: Jan 3 at Tampa Bay.',
+'LV-TEN':'Next meeting: Dec 27 at Las Vegas.',
+'MIN-WAS':'Next meeting: Dec 27 at Minnesota.',
+'NO-TB':'Next meetings: Dec 20 at Tampa Bay and Jan 10 at New Orleans.',
+'NYG-PHI':'Next meeting: Jan 10 at New York (Giants).',
+'NYG-SEA':'Next meeting: Dec 13 at Seattle. The official listing has the Seahawks 76%, Giants 24%.',
+'PHI-SEA':'Next meeting: Dec 19 at Philadelphia. The official listing has the Seahawks 78%, Eagles 22%.',
+'PHI-SF':'Next meeting: Jan 3 at San Francisco.'
+};
+var P_INK='M206 260 214 269 220 281 233 300 229 308 223 312 223 314 215 322 235 308 238 304 238 298 226 280ZM145 85 125 94 103 107 85 120 70 135 64 144 60 155 58 157 55 169 52 175 48 196 48 209 52 215 70 221 95 234 97 233 96 229 72 217 57 213 52 207 53 190 60 164 65 152 75 136 85 126 98 116 99 118 82 134 76 142 64 172 58 199 58 206 64 212 73 213 77 209 79 176 88 139 87 134 107 115 126 101 143 91 146 88ZM39 141 27 165 18 192 13 215 12 239 19 250 26 257 27 266 29 270 33 289 45 318 58 341 52 353 53 361 69 387 77 393 89 393 142 378 167 378 174 381 236 397 243 400 252 407 258 408 292 393 313 380 344 393 371 398 421 398 422 397 457 396 477 394 481 391 489 354 490 315 488 301 482 279 474 259 470 256 465 256 355 272 351 267 338 242 338 232 341 222 343 207 345 203 428 180 432 174 431 167 411 152 407 144 384 113 378 113 367 121 363 122 345 100 326 82 310 70 293 60 273 51 253 45 222 41 195 42 176 45 172 47 157 50 123 63 102 75 84 88 56 116ZM307 378 287 391 272 398 269 397 304 375ZM476 357 470 382 440 385 417 385 416 386 373 386 363 385 360 383 366 361 369 359 468 356 469 355 474 355ZM57 359 59 357 83 356 95 354 139 355 147 358 166 372 164 374 141 374 87 389 80 389 77 388 71 382ZM302 360 304 351 322 354 321 357 311 364ZM59 351 63 344 89 346 96 348 95 350 80 350 65 352ZM335 333 336 341 332 346 331 345 332 338ZM316 330 321 330 327 335 326 343 320 347 314 345 310 339 311 335ZM362 324 363 329 348 378 345 380 327 373 326 371 345 355 354 344 357 336 357 331 354 324 355 323ZM346 322 352 330 352 338 349 344 329 363 321 369 318 369 316 366 336 350 340 342 340 332 334 321 336 320ZM311 319 313 317 322 318 328 324 324 325 313 323ZM477 311 478 340 476 343 401 345 384 347 373 347 371 345 376 326 378 324 469 308 475 308ZM324 304 329 300 334 306 326 307ZM330 289 333 287 347 286 358 305 359 310 355 311 342 309 331 295ZM473 294 465 297 376 312 361 285 363 283 369 283 375 281 412 277 417 275 463 269 467 274ZM18 239 20 238 49 243 57 246 65 247 69 250 64 251 63 250 33 249 26 251 20 244ZM328 209 330 210 325 234 325 242 327 249 340 272 339 274 327 276 305 254 311 227 315 218 321 212ZM296 188 299 189 299 192 284 237 284 245 289 256 318 285 317 293 311 298 309 298 257 246 257 240 270 216 286 195 291 190ZM335 180 336 183 334 188 332 202 320 208 311 216 307 226 302 248 300 249 297 245 297 237 303 221 307 205 309 202 313 186 318 183ZM333 174 332 176 320 179 317 178 320 175 329 173ZM391 175 387 179 383 179 380 181 362 185 355 188 349 189 347 187 349 177 356 174 361 174 369 171 387 168ZM413 169 412 172 405 173 398 176 394 172 396 170 398 171 402 170 407 167 410 167ZM384 162 381 165 372 166 354 171 351 170 351 168 354 166 380 159ZM368 125 371 124 386 144 384 147 379 147 366 129ZM380 117 383 118 407 152 408 155 407 160 401 166 394 166 388 160 397 158 399 155 399 150 396 147 393 147 390 145 374 122ZM111 75 147 63 178 57 214 56 231 58 249 62 273 71 299 87 321 109 338 133 339 141 336 157 332 160 328 160 308 166 306 168 302 182 298 184 290 185 273 204 261 222 253 239 253 247 255 251 306 301 301 307 299 317 296 320 290 318 288 319 283 341 283 345 291 349 288 365 290 368 296 371 297 374 278 387 260 397 250 400 241 394 172 376 170 374 170 369 167 366 141 349 123 347 117 345 64 340 60 337 47 312 35 281 31 263 31 255 33 253 42 253 43 254 62 254 63 255 104 257 105 254 50 239 18 234 16 232 16 223 22 193 32 164 41 146 57 122 69 108 85 93ZM160 55 165 52 197 46 232 46 254 50 278 58 303 71 325 87 350 112 361 126 363 133 373 147 369 150 342 157 341 149 343 142 343 136 339 126 322 103 305 86 279 69 247 57 225 53 190 52 162 56Z';
+var P_SHELL='M109 74 83 92 68 106 56 120 40 144 31 162 21 191 15 221 16 235 48 240 100 254 82 255 44 252 30 253 30 265 34 283 46 314 56 334 62 341 115 346 139 350 165 367 169 371 170 377 239 395 248 401 255 401 262 398 298 376 298 370 292 367 289 363 292 353 292 347 287 346 284 343 287 332 287 326 290 320 298 321 300 319 302 309 307 304 307 300 313 299 318 295 319 283 290 254 286 247 285 239 300 194 300 187 295 186 303 184 307 170 310 167 334 161 337 159 340 143 339 131 322 107 301 86 281 73 251 61 216 55 176 56 145 62ZM85 134 86 141 78 174 76 207 73 211 70 212 64 210 60 206 59 201 69 162 77 144ZM137 92 117 105 101 118 100 115 97 114 127 95 135 91Z';
+var P_BAND='M159 53 159 57 192 53 212 53 230 55 245 58 277 70 303 87 321 105 338 128 342 138 340 147 340 158 349 157 374 149 374 144 364 131 362 124 351 110 327 86 305 70 289 61 267 52 234 45 195 45 176 48Z';
+var P_ACC='M56 357 56 361 68 381 75 389 78 390 89 390 143 375 167 374 167 370 149 357 141 354 93 353ZM17 237 17 243 24 252 31 252 35 250 70 252 70 248 67 246 36 239Z';
+var D={
+BUF:{s:[6,1,2,4,2],pa:[265,174,102,285,139],ra:[139,74,99,109,51]},
+MIA:{s:[1,2,3,1,3],pa:[272,243,334,108,174],ra:[133,75,95,172,77]},
+NYJ:{s:[5,6,1,2,1],pa:[218,131,196,242,247],ra:[77,158,201,163,95]},
+NE:{s:[0,2,2,3,5],pa:[217,180,310,372,211],ra:[136,141,191,129,74]},
+CHI:{s:[2,1,6,4,3],pa:[149,313,222,243,188],ra:[114,246,120,126,81]},
+DET:{s:[1,4,4,5,3],pa:[253,345,187,129,174],ra:[29,146,120,61,77]},
+MIN:{s:[3,3,1,8,4],pa:[255,175,260,223,234],ra:[55,197,90,56,134]},
+GB:{s:[4,1,3,4,6],pa:[114,140,207,320,209],ra:[246,241,129,94,82]},
+JAC:{s:[1,3,1,1,1],pa:[234,253,173,231,57],ra:[88,123,77,105,172]},
+HOU:{s:[0,0,2,4,8],pa:[286,251,144,312,217],ra:[64,128,38,99,138]},
+IND:{s:[4,1,3,3,3],pa:[268,194,243,335,218],ra:[136,167,78,179,183]},
+TEN:{s:[3,1,0,1,3],pa:[240,258,325,352,462],ra:[113,92,155,123,75]},
+BAL:{s:[8,3,2,0,1],pa:[346,254,129,242,289],ra:[75,147,160,77,146]},
+CIN:{s:[2,2,3,3,0],pa:[209,238,289,145,162],ra:[170,87,150,102,157]},
+CLE:{s:[5,6,1,5,1],pa:[329,174,211,265,172],ra:[61,73,88,160,200]},
+PIT:{s:[1,3,3,1,8],pa:[238,169,141,409,326],ra:[58,73,91,78,34]},
+DAL:{s:[1,5,5,5,2],pa:[137,331,248,389,180],ra:[208,68,126,214,105]},
+NYG:{s:[3,0,3,1,7],pa:[308,198,301,249,169],ra:[139,188,77,105,92]},
+PHI:{s:[4,3,5,6,2],pa:[315,291,227,198,217],ra:[174,151,73,80,135]},
+WAS:{s:[1,1,3,1,1],pa:[285,164,300,293,228],ra:[116,151,31,116,124]},
+ATL:{s:[2,1,1,2,1],pa:[258,186,348,271,0],ra:[90,107,122,123,324]},
+CAR:{s:[2,6,2,3,1],pa:[382,323,276,187,237],ra:[137,164,157,49,82]},
+NO:{s:[2,2,2,3,5],pa:[344,141,181,200,297],ra:[90,126,146,97,95]},
+TB:{s:[2,2,1,1,0],pa:[189,304,279,279,125],ra:[66,195,109,72,99]},
+ARI:{s:[1,1,1,2,0],pa:[155,160,324,249,175],ra:[127,80,118,202,120]},
+LAR:{s:[0,1,5,4,2],pa:[315,198,108,274,257],ra:[84,55,34,60,64]},
+SEA:{s:[2,1,6,3,1],pa:[213,225,143,166,247],ra:[76,101,65,50,126]},
+SF:{s:[1,9,1,1,0],pa:[238,211,264,343,216],ra:[61,111,69,96,24]},
+DEN:{s:[4,1,5,3,2],pa:[162,142,267,276,321],ra:[52,117,143,96,90]},
+KC:{s:[3,2,3,3,5],pa:[126,81,155,286,165],ra:[136,166,75,100,106]},
+LAC:{s:[0,2,1,2,1],pa:[234,188,176,340,391],ra:[96,152,165,16,104]},
+LV:{s:[3,1,3,1,2],pa:[270,225,240,232,290],ra:[77,133,150,190,166]}
+};
+var BASE={QB:240,RB:70,WR:70,TE:45};
+Object.keys(T).forEach(function(k){T[k].k=k});
+function dw(a){var W=[5,4,3,2,1],sw=0,sv=0;for(var i=0;i<a.length;i++){sw+=W[i];sv+=W[i]*a[i]}return sv/sw}
+function tr2(a){var o=mean(a.slice(2));return o>0?clamp(1+0.25*(mean(a.slice(0,2))/o-1),0.95,1.05):1}
+function mf(o,sc){
+ sc=sc||0;
+ var d=D[o.k],pa=dw(d.pa),ra=dw(d.ra),sg=dw(d.s),tp=tr2(d.pa),trn=tr2(d.ra);
+ var sf=clamp(1-0.03*(sg-2.5),0.93,1.05),fp=fac(pa,235)*tp;
+ var sp=clamp(1-0.008*sc,0.95,1.05),sr=clamp(1+0.012*sc,0.92,1.08);
+ return {pa:pa,ra:ra,sg:sg,tp:tp,tn:trn,sc:sc,qb:clamp(fp*sf*sp,0.75,1.3),rec:clamp(fp*(1+(sf-1)/2)*sp,0.75,1.3),rb:clamp(fac(ra,120)*trn*sr,0.75,1.3)};
+}
+var SP=0;
+function edges(t,o,sc){
+ var m=mf(o,sc),b=[];
+ if(m.pa>=250)b.push('pass game: the '+o.n+' allow '+Math.round(m.pa)+' pass yards per game, a soft spot for '+t.qb[0]+' and the receivers');
+ else if(m.pa<=200)b.push('pass game: the '+o.n+' allow only '+Math.round(m.pa)+' pass yards per game, a tough draw for the receivers');
+ if(m.ra>=135)b.push('run game: the '+o.n+' allow '+Math.round(m.ra)+' rush yards per game, good news for '+t.rb[0]);
+ else if(m.ra<=100)b.push('run game: the '+o.n+' allow just '+Math.round(m.ra)+' rush yards per game, a tough day for '+t.rb[0]);
+ if(m.sg>=3)b.push('pressure: '+m.sg.toFixed(1)+' sacks per game from the '+o.n+' puts '+t.qb[0]+' under pressure');
+ else if(m.sg<=1.5)b.push('pressure: only '+m.sg.toFixed(1)+' sacks per game from the '+o.n+', so '+t.qb[0]+' should have time');
+ if(m.tp>=1.02)b.push('the '+o.n+' pass defense has been leaking more in the last two games');
+ else if(m.tp<=0.98)b.push('the '+o.n+' pass defense has tightened up in the last two games');
+ if(m.tn>=1.02)b.push('the '+o.n+' run defense has been giving up more lately');
+ else if(m.tn<=0.98)b.push('the '+o.n+' run defense has tightened up lately');
+ if(sc>=3)b.push('game script: favored by about '+sc.toFixed(1)+', so expect more rushing and less passing');
+ else if(sc<=-3)b.push('game script: underdog by about '+Math.abs(sc).toFixed(1)+', so expect more passing and a catch-up pace');
+ if(!b.length)b.push('no standout edge, a neutral matchup');
+ return '<li>'+t.n+'<ul><li>'+b.join('</li><li>')+'</li></ul></li>';
+}
+function gain(t,m){return (projRaw(t.qb,m.qb)-projRaw(t.qb,1))+(projRaw(t.rb,m.rb)-projRaw(t.rb,1))}
+function tag(f){var p=Math.round((f-1)*100);return ' <span style="font-size:12px;color:var(--text-secondary)">(matchup '+(p>=0?'+':'')+p+'%)</span>'}
+function sum(a){return a.reduce(function(x,y){return x+y},0)}
+function mean(a){return a.length?sum(a)/a.length:0}
+function nn(a){return a.filter(function(x){return x!==null})}
+function dcard(k){
+ var d=D[k],t=T[k],sg=sum(d.s)/5;
+ return '<div class="card"><div style="font-size:14px;font-weight:500;margin-bottom:6px">'+t.n+'</div>'+
+  '<div class="sm">Sacks, last 5</div><div class="big">'+sum(d.s)+' <span class="sm">('+sg.toFixed(1)+' per game)</span></div><div class="sm" style="margin-bottom:6px">'+d.s.join(' · ')+'</div>'+
+  '<div class="sm">Pass yards allowed per game</div><div class="big">'+Math.round(mean(d.pa))+'</div><div class="sm" style="margin-bottom:6px">'+d.pa.join(' · ')+'</div>'+
+  '<div class="sm">Rush yards allowed per game</div><div class="big">'+Math.round(mean(d.ra))+'</div><div class="sm">'+d.ra.join(' · ')+'</div></div>';
+}
+function dline(dk,ok){
+ var d=D[dk],o=T[ok],sg=sum(d.s)/5,pa=mean(d.pa),ra=mean(d.ra);
+ var rush=sg>=3?'a heavy pass rush':sg>=2?'a steady pass rush':'a light pass rush';
+ var run=ra<100?'stout against the run':ra>135?'soft against the run':'average against the run';
+ var tail='';
+ if(sg>=3)tail+=o.qb[0]+' is the sack risk to watch. ';
+ else if(sg<1.5)tail+=o.qb[0]+' should get time in the pocket. ';
+ if(ra<100)tail+=o.rb[0]+' faces a tough front. ';
+ else if(ra>135)tail+=o.rb[0]+' should find room to run. ';
+ if(pa>260)tail+='Pass yards allowed are high, which helps the '+o.n+' receivers.';
+ return '<li>The '+T[dk].n+' D-line brings '+rush+' ('+sg.toFixed(1)+' sacks per game) and has been '+run+' ('+Math.round(ra)+' yards per game). '+tail+'</li>';
+}
+function cands(t,o,sc){
+ var m=mf(o,sc),out=[];
+ [['QB',t.qb,m.qb,m.pa,'pass'],['TE',t.te,m.rec,m.pa,'pass'],['RB',t.rb,m.rb,m.ra,'run'],['WR',t.w1,m.rec,m.pa,'pass'],['WR',t.w2,m.rec,m.pa,'pass']].forEach(function(r){
+  var v=r[1][1],a=nn(v),av=mean(a),miss=v.slice(0,2).filter(function(x){return x===null}).length;
+  var rc=nn(v.slice(0,2)),od=nn(v.slice(2)),tr=(rc.length&&od.length&&mean(od)>0)?mean(rc)/mean(od):1;
+  var pr=proj(r[1],r[2]);
+  out.push({n:r[1][0],pos:r[0],team:t.n,pr:pr,av:av,tr:tr,rc:mean(rc),od:mean(od),f:r[2],allow:r[3],kind:r[4],sg:m.sg,miss:miss,lift:av>0?pr/av:0,idx:pr/BASE[r[0]]});
+ });
+ return out;
+}
+function brk(a,h){
+ var all=cands(a,h,-SP).concat(cands(h,a,SP)).filter(function(c){return c.miss===0});
+ var mvp=all.slice().sort(function(x,y){return y.idx-x.idx})[0];
+ var html='<p class="sec">Breakout report</p>';
+ if(mvp)html+='<div class="card"><div class="sm">Projected MVP</div><div style="font-size:15px;font-weight:500">'+mvp.n+' <span class="sm">'+mvp.team+' '+mvp.pos+'</span></div><div class="sm" style="margin-top:2px">Projected '+mvp.pr+' yards, about '+Math.round((mvp.idx-1)*100)+'% '+(mvp.idx>=1?'above':'below')+' a typical starter at the position. '+why(mvp)+'</div></div>';
+ var bo=all.filter(function(c){return c.av>=20&&c.lift>=1.1&&c!==mvp}).sort(function(x,y){return y.lift-x.lift}).slice(0,3);
+ html+='<p class="sm" style="margin:10px 0 4px">Likely to beat their usual output</p>';
+ if(bo.length){html+='<ul style="margin:0;padding-left:18px;font-size:14px;line-height:1.6">';
+  bo.forEach(function(c){html+='<li>'+c.n+' <span class="sm">('+c.team+' '+c.pos+')</span>: projected <b style="font-weight:500">'+c.pr+'</b> against a five-game average of '+Math.round(c.av)+' (+'+Math.round((c.lift-1)*100)+'%). <span class="sm">'+why(c)+'</span></li>'});
+  html+='</ul>'}
+ else html+='<p class="sm" style="margin:0">No other player clears the 10% bar over his five-game average in this matchup.</p>';
+ return html;
+}
+function why(c){
+ var p=[];
+ if(c.f>=1.05)p.push('the opponent allows '+Math.round(c.allow)+' '+c.kind+' yards per game over its last five, a soft spot');
+ if(c.pos==='QB'&&c.sg<=1.5)p.push('the opponent has only '+c.sg.toFixed(1)+' sacks per game, so he should get time');
+ if(c.tr>=1.15)p.push('trending up with the last two games at '+Math.round(c.rc)+' versus '+Math.round(c.od)+' before');
+ if(!p.length)p.push('steady recent production');
+ return p.join('; ')+'.';
+}
+function dfn(a,h,ka,kh){
+ return '<p class="sec">Defense report, last 5 games</p><div class="cols">'+dcard(ka)+dcard(kh)+'</div>'+
+  '<ul style="margin:10px 0 0;padding-left:18px;font-size:14px;line-height:1.6">'+dline(ka,kh)+dline(kh,ka)+'</ul>';
+}
+var slots=[null,null];
+var HW=120,HH=Math.round(120*451/508);
+function helmet(k,w){
+ var t=T[k],ink='#1B1B1B';w=w||HW;var hh=Math.round(w*451/508);
+ return '<svg viewBox="0 0 508 451" width="'+w+'" height="'+hh+'" aria-label="'+t.n+' helmet, '+t.rec+'" role="img">'+
+  '<path d="'+P_INK+'" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"/>'+
+  '<path d="'+P_SHELL+'" fill="'+t.p+'" fill-rule="evenodd"/>'+
+  '<path d="'+P_BAND+'" fill="'+t.s+'"/>'+
+  '<path d="'+P_ACC+'" fill="'+t.s+'"/>'+
+  '<text x="160" y="205" text-anchor="middle" font-size="80" font-weight="700" fill="#FFFFFF" style="font-family:var(--font-sans)">'+k+'</text>'+
+  '<text x="150" y="278" text-anchor="middle" font-size="54" font-weight="700" fill="#FFFFFF" style="font-family:var(--font-sans)">'+t.rec+'</text>'+
+  '<path d="'+P_INK+'" fill="'+ink+'" fill-rule="evenodd"/></svg>';
+}
+function mk(k,w){
+ var d=document.createElement('div');
+ d.className='tk';d.dataset.k=k;d.innerHTML=helmet(k,w);
+ return d;
+}
+Object.keys(T).forEach(function(k){
+ var c=document.createElement('div');c.className='cell';
+ var d=mk(k,100);c.appendChild(d);
+ var l=document.createElement('span');l.className='nm';l.textContent=T[k].n;c.appendChild(l);
+ document.getElementById('r'+T[k].c).appendChild(c);
+ d.addEventListener('click',function(){pick(k)});
+});
+function pick(k){
+ var j=slots.indexOf(k);
+ if(j>=0){slots[j]=null}
+ else if(slots[0]===null)slots[0]=k;
+ else if(slots[1]===null)slots[1]=k;
+ else slots[1]=k;
+ render();
+}
+function rating(t){return 0.5*(t.pd/12)+0.5*(t.l4-2)}
+function sgn(x){return (x>=0?'+':'')+x.toFixed(1)}
+function clamp(x,a,b){return Math.max(a,Math.min(b,x))}
+function fac(allowed,avg){return clamp(1+0.4*(allowed/avg-1),0.8,1.25)}
+function projRaw(p,f){
+ var v=p[1],W=[5,4,3,2,1],sw=0,sv=0;
+ for(var i=0;i<v.length;i++){if(v[i]===null)continue;sw+=W[i];sv+=W[i]*v[i]}
+ return (sw?sv/sw:0)*f;
+}
+function proj(p,f){
+ var v=p[1],W=[5,4,3,2,1],sw=0,sv=0;
+ for(var i=0;i<v.length;i++){if(v[i]===null)continue;sw+=W[i];sv+=W[i]*v[i]}
+ return Math.round((sw?sv/sw:0)*f/5)*5;
+}
+function logs(p){
+ var v=p[1].map(function(x){return x===null?'DNP':x}),miss=p[1].slice(0,2).filter(function(x){return x===null}).length;
+ return '<br><span style="font-size:12px;color:var(--text-secondary)">Last 5: '+v.join(' · ')+(miss?' <span style="color:var(--text-danger)">· missed '+miss+' of the last 2, availability risk</span>':'')+'</span>';
+}
+function line(pos,p,f,unit){return '<li>'+pos+' '+p[0]+': <b style="font-weight:500">'+proj(p,f)+'</b> '+unit+tag(f)+logs(p)+'</li>'}
+function render(){
+ document.querySelectorAll('.tk[data-k]').forEach(function(d){
+  if(d.parentNode.classList.contains('cell'))d.classList.toggle('on',slots.indexOf(d.dataset.k)>=0);
+ });
+ for(var i=0;i<2;i++){
+  var s=document.getElementById('s'+i);s.innerHTML='';
+  s.classList.toggle('full',!!slots[i]);
+  if(slots[i]){var d=mk(slots[i]);d.style.pointerEvents='none';s.appendChild(d);
+   var c=document.createElement('span');c.style.cssText='font-size:11px;color:var(--text-muted)';c.textContent=(i?'Home':'Away')+' · tap to clear';s.appendChild(c)}
+  else s.textContent=i?'Home':'Away';
+ }
+ var both=slots[0]&&slots[1];
+ document.getElementById('swap').disabled=!both;
+ document.getElementById('res').style.display=both?'block':'none';
+ document.getElementById('reset').style.display=(slots[0]||slots[1])?'inline-block':'none';
+ if(!both)return;
+ var ka=slots[0],kh=slots[1],a=T[ka],h=T[kh];
+ var pair=[ka,kh].sort().join('-'),hh=H2H[pair]||[0,"These teams haven't met this season"],mAH=hh[0]*(ka<kh?-1:1);
+ var adj=clamp(0.15*mAH,-3,3);
+ var ma=mf(h),mh=mf(a),gA=gain(a,ma),gH=gain(h,mh),mu=clamp((gH-gA)/30,-2.5,2.5);
+ SP=rating(h)-rating(a)+adj+2.5;
+ var spread=SP+mu;
+ var pH=Math.round(100/(1+Math.exp(-spread/6.5))),pA=100-pH;
+ document.getElementById('n0').textContent=a.n;document.getElementById('n1').textContent=h.n;
+ var b0=document.getElementById('b0'),b1=document.getElementById('b1');
+ b0.style.background=a.p;b0.style.color='#FFFFFF';b0.textContent=pA+'%';
+ b1.style.background=h.p;b1.style.color='#FFFFFF';b1.textContent=pH+'%';
+ b0.style.width='50%';b1.style.width='50%';
+ setTimeout(function(){b0.style.width=pA+'%';b1.style.width=pH+'%'},30);
+ document.getElementById('why').textContent=
+  'The '+a.n+' ('+a.rec+') have a '+sgn(a.pd/12)+' point margin per game, against '+sgn(h.pd/12)+' for the '+h.n+' ('+h.rec+'). '+
+  'Over the last four games the '+a.n+' went '+a.l4+'-'+(4-a.l4)+' and the '+h.n+' went '+h.l4+'-'+(4-h.l4)+'. '+
+  hh[1]+'; home field gives the '+h.n+' about 2.5 points.'+(Math.abs(mu)>=0.1?' Matchup edge: the '+(mu>=0?h.n:a.n)+' get about '+Math.abs(mu).toFixed(1)+' points from how their QB and RB line up against the other defense (opponent pass yards, rush yards and sacks over its last five).':'');
+ document.getElementById('meet').textContent=NEXT[pair]||'No meeting scheduled this regular season.';
+ var out='';
+ [[a,h],[h,a]].forEach(function(pr){
+  var t=pr[0],o=pr[1],m=mf(o,t===h?SP:-SP);
+  out+='<li>'+t.n+'<ul>'+
+   line('QB',t.qb,m.qb,'passing')+line('TE',t.te,m.rec,'receiving')+line('RB',t.rb,m.rb,'rushing')+
+   line('WR',t.w1,m.rec,'receiving')+line('WR',t.w2,m.rec,'receiving')+'</ul></li>';
+ });
+ document.getElementById('proj').innerHTML=out;
+ document.getElementById('edg').innerHTML=edges(a,h,-SP)+edges(h,a,SP);
+ document.getElementById('brk').innerHTML=brk(a,h);
+ document.getElementById('dfn').innerHTML=dfn(a,h,ka,kh);
+}
+document.getElementById('s0').addEventListener('click',function(){if(slots[0]){slots[0]=null;render()}});
+document.getElementById('s1').addEventListener('click',function(){if(slots[1]){slots[1]=null;render()}});
+document.getElementById('swap').addEventListener('click',function(){slots=[slots[1],slots[0]];render()});
+document.getElementById('reset').addEventListener('click',function(){slots=[null,null];render()});
+function conf(i){
+ document.getElementById('g0').style.display=i?'none':'grid';
+ document.getElementById('g1').style.display=i?'grid':'none';
+ document.getElementById('cf0').style.fontWeight=i?'400':'500';
+ document.getElementById('cf1').style.fontWeight=i?'500':'400';
+ document.getElementById('cf0').style.borderColor=i?'':'var(--text-primary)';
+ document.getElementById('cf1').style.borderColor=i?'var(--text-primary)':'';
+}
+document.getElementById('cf0').addEventListener('click',function(){conf(0)});
+document.getElementById('cf1').addEventListener('click',function(){conf(1)});
+conf(0);
+render();
+</script></div>
+<div id="v-rank" style="display:none">
+<h2 style="font-size:18px;font-weight:600;margin:0 0 4px">Weekly rankings</h2>
+<p class="sm" style="margin:0 0 12px" id="rk-sub">Rankings load from the bot's verified results.</p>
+<div class="card" style="margin-bottom:12px"><p class="sec" style="margin-top:0">Bears power rank by week</p><div id="rk-hist" class="sm">No data yet.</div></div>
+<div class="card" style="margin-bottom:12px"><p class="sec" style="margin-top:0" id="rk-pt">Bears player rankings</p><div id="rk-pl" class="sm">No data yet.</div></div>
+<div class="card"><p class="sec" style="margin-top:0" id="rk-tt">Team power rankings</p><div class="scroll"><table class="rt" id="rk-tm"></table></div>
+<p class="sm" style="margin:8px 0 0">Score: 45% win percentage, 25% point differential, 15% strength of schedule, 15% last three games. Every result was confirmed by two independent sources before it was counted.</p></div>
+</div>
+
+<div id="v-fan" style="display:none">
+<style>
+.rt{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.rt th{text-align:left;font-size:12px;font-weight:500;color:var(--text-secondary);padding:4px 6px;border-bottom:0.5px solid var(--border-strong)}
+.rt td{padding:6px;border-bottom:0.5px solid var(--border-strong)}
+.rt tr:last-child td{border-bottom:0}.rt .n{text-align:right;white-space:nowrap}
+.rt tr.me td{font-weight:600;background:var(--bg-neutral)}
+.scroll{overflow-x:auto}
+.ftot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.fbig{font-size:34px;font-weight:600;line-height:1.05;font-variant-numeric:tabular-nums}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{font-size:12px;border:0.5px solid var(--border-strong);border-radius:999px;padding:2px 9px;font-variant-numeric:tabular-nums}
+.chip.live{border-color:#E8601C;color:#E8601C}
+.fr{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 0;border-bottom:0.5px solid var(--border-strong)}
+.fr:last-child{border-bottom:0}
+.fpill{font-size:12px;font-weight:600;border:0.5px solid var(--border-strong);border-radius:6px;text-align:center;padding:2px 0}
+.fsel,.fin{font-family:inherit;font-size:16px;color:var(--text-primary);background:var(--bg);border:0.5px solid var(--border-strong);border-radius:8px;padding:6px 8px;max-width:100%}
+.fin{width:100%;box-sizing:border-box}
+.ftab{padding:4px 10px;font-size:13px}.ftab.act{border-color:var(--text-primary);font-weight:600}
+.fpool{max-height:420px;overflow-y:auto;border:0.5px solid var(--border-strong);border-radius:10px;padding:0 10px}
+.fmsg{font-size:13px;padding:8px 12px;border-radius:8px;background:var(--bg-neutral);margin:0 0 12px}
+.fmsg:empty{display:none}
+.clock{border:1.5px solid #E8601C;border-radius:10px;padding:10px 12px;margin-bottom:10px}
+.pend{color:#E8601C;font-size:12px}
+button.pri{background:#0B1F3A;color:#fff;border-color:#0B1F3A}
+@media(prefers-color-scheme:dark){button.pri{background:#E8601C;border-color:#E8601C}}
+</style>
+<div class="card" style="margin-bottom:12px" aria-live="polite">
+ <div class="ftot">
+  <div><div class="sm">Season running total</div><div class="fbig" id="f-run">0.0</div><div class="sm" id="f-runsub">Locked weeks only</div></div>
+  <div style="text-align:right"><div class="sm" id="f-wkl">This week</div><div class="fbig" id="f-wk">0.0</div><div class="sm" id="f-wksub"></div></div>
+ </div>
+ <div class="chips" id="f-chips"></div>
+</div>
+<p class="fmsg" id="f-msg">Connecting to the league…</p>
+<div id="f-join"></div>
+<div id="f-comm"></div>
+<div id="f-draft"></div>
+<div id="f-team"></div>
+<div id="f-stand"></div>
+<p style="font-size:12px;color:var(--text-muted);margin-top:12px">Scoring (half PPR): 1 point per 25 passing yards, 4 per passing TD, −2 per interception, 1 per 10 rushing or receiving yards, 6 per rushing or receiving TD, 0.5 per catch, −2 per lost fumble. Points count only after the NFL bot confirms a player's stat line with two independent sources (ESPN box scores and Sleeper) once his game is final. Confirmed points lock and never change. When every game of the week is final the week locks, it is added to the running total, and the weekly counter starts again at zero. Lineups lock at the week's first kickoff; a lineup carries over to the next week until you change it. Draft projections use the last five games of yardage.</p>
+</div>
+<script>
+{
+var esc=function(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+function nkey(k,name){var t=k==='JAC'?'JAX':k;var s=name.toLowerCase().replace(/[.']/g,'').replace(/-/g,' ');s=s.replace(/\b(jr|sr|ii|iii|iv|v)\b/g,'').replace(/[^a-z ]/g,'');return t+':'+s.split(/\s+/).filter(Boolean).join(' ')}
+var POOL=[],PBY={};
+Object.keys(T).forEach(function(k){var t=T[k];[['QB',t.qb],['RB',t.rb],['TE',t.te],['WR',t.w1],['WR',t.w2]].forEach(function(r){
+ var id=nkey(k,r[1][0]);if(PBY[id])return;
+ var pr=projRaw(r[1],1)*(r[0]==='QB'?0.04:0.1);
+ var p={id:id,k:k,pos:r[0],name:r[1][0],proj:pr,miss:r[1][1].slice(0,2).some(function(x){return x===null})};POOL.push(p);PBY[id]=p})});
+POOL.sort(function(a,b){return b.proj-a.proj});
+var SLOTS=['QB','RB','RB','WR','WR','TE','FLEX'],ROUNDS_DEF=10;
+var S={edit:null,db:null,user:null,me:null,owner:false,league:null,teams:{},picks:[],weeks:{},state:null,names:{},tab:'ALL',q:'',drop:'',busy:false,ready:{}};
+function $(id){return document.getElementById(id)}
+function msg(t){$('f-msg').textContent=t||''}
+function f1(x){return (Math.round(x*10)/10).toFixed(1)}
+function nowMs(){return Date.now()}
+function locked(){return !!(S.state&&S.state.lockAt&&nowMs()>=Date.parse(S.state.lockAt))}
+function fmtET(iso){try{return new Date(iso).toLocaleString('en-US',{timeZone:'America/New_York',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' ET'}catch(e){return iso}}
+function order(){return (S.league&&S.league.order)||[]}
+function totalPicks(){return order().length*((S.league&&S.league.rounds)||ROUNDS_DEF)}
+function onClock(n){var o=order(),N=o.length;if(!N)return null;var r=Math.floor(n/N),i=n%N;return o[r%2?N-1-i:i]}
+function drafted(){var m={};S.picks.forEach(function(p){m[p.pid]=p.uid});return m}
+function owned(){var m={};Object.keys(S.teams).forEach(function(u){(S.teams[u].roster||[]).forEach(function(id){m[id]=u})});return m}
+function draftDone(){return S.league&&S.league.status==='drafting'&&order().length>0&&S.picks.length>=totalPicks()||(S.league&&S.league.status==='done')}
+function lineupFor(t,w){if(!t||!t.lineups)return null;for(var x=w;x>=1;x--){var l=t.lineups['w'+x];if(l)return l}return null}
+function wkPts(t,w){var d=S.weeks['w'+w],l=lineupFor(t,w);if(!d||!l)return 0;var s=0;l.forEach(function(id){if(id&&d.points&&typeof d.points[id]==='number')s+=d.points[id]});return s}
+function startWeek(){return (S.league&&S.league.startWeek)||(S.state&&S.state.week)||1}
+function curWeek(){return (S.state&&S.state.week)||startWeek()}
+function season(t){var tot=0,weeks=[];for(var w=startWeek();w<=curWeek();w++){var d=S.weeks['w'+w];if(!d)continue;var p=wkPts(t,w);if(d.status==='final'){tot+=p;weeks.push({w:w,p:p,f:true})}else if(w===curWeek())weeks.push({w:w,p:p,f:false})}return {tot:tot,weeks:weeks}}
+function pname(uid){var t=S.teams[uid];return (t&&t.name)||'Team'}
+function oname(uid){return S.names[uid]||''}
+
+function renderTop(){
+ var t=S.me&&S.teams[S.me],w=curWeek(),d=S.weeks['w'+w];
+ var s=t?season(t):{tot:0,weeks:[]};
+ $('f-run').textContent=f1(s.tot);
+ var fin=s.weeks.filter(function(x){return x.f});
+ $('f-runsub').textContent=fin.length?'Weeks '+fin[0].w+'–'+fin[fin.length-1].w+' locked':'No week locked yet';
+ $('f-wkl').textContent='Week '+w+(d&&d.status==='final'?' (locked)':' counter');
+ $('f-wk').textContent=f1(t?wkPts(t,w):0);
+ $('f-wksub').textContent=d?(d.gamesFinal+' of '+d.gamesTotal+' games final and verified'):(S.state&&S.state.lockAt?'Starts '+fmtET(S.state.lockAt):'');
+ $('f-chips').innerHTML=s.weeks.map(function(x){return '<span class="chip'+(x.f?'':' live')+'">W'+x.w+' '+f1(x.p)+(x.f?' 🔒':' live')+'</span>'}).join('');
+}
+
+function renderJoin(){
+ var el=$('f-join');
+ if(!S.db||!S.me){el.innerHTML='';return}
+ var mine=S.teams[S.me];
+ if(mine){el.innerHTML='';return}
+ if(S.league&&S.league.status!=='setup'){el.innerHTML='<p class="fmsg">The draft has started, so new teams can\'t join this season. Ask the commissioner.</p>';return}
+ el.innerHTML='<div class="card" style="margin-bottom:12px"><p class="sec" style="margin-top:0">Join the league</p><form id="f-jf" style="display:flex;gap:8px;flex-wrap:wrap"><input id="f-jn" class="fin" style="flex:1;min-width:180px" maxlength="32" placeholder="Team name" aria-label="Team name" required><button class="pri" type="submit">Join</button></form></div>';
+ $('f-jf').addEventListener('submit',function(e){e.preventDefault();var n=$('f-jn').value.trim();if(!n)return;
+  write(S.db.doc('teams/'+S.me).set({name:n.slice(0,32),roster:[],lineups:{},joinedAt:new Date().toISOString()}),'Joined the league.').catch(function(){})});
+}
+
+function renderComm(){
+ var el=$('f-comm');
+ if(!S.owner||!S.db){el.innerHTML='';return}
+ var L=S.league,ids=Object.keys(S.teams);
+ var h='<div class="card" style="margin-bottom:12px"><p class="sec" style="margin-top:0">Commissioner</p>';
+ if(!L||L.status==='setup'){
+  h+='<p class="sm" style="margin:0 0 8px">'+ids.length+' team'+(ids.length===1?'':'s')+' joined: '+(ids.map(function(u){return esc(pname(u))}).join(', ')||'none yet')+'. Share this page with your league so they can join. Up to 16 teams.</p>'+
+   '<label class="sm">Rounds <input id="f-rd" class="fsel" type="number" min="7" max="15" value="'+(L&&L.rounds||ROUNDS_DEF)+'" style="width:70px"></label> '+
+   '<button id="f-start" class="pri"'+(ids.length<1||ids.length>16?' disabled':'')+'>Randomize order and start draft</button>';
+ }else if(L.status==='drafting'&&!draftDone()){
+  h+='<p class="sm" style="margin:0 0 8px">Draft in progress: pick '+(S.picks.length+1)+' of '+totalPicks()+'. If a team is away, you can make its pick with the best available player.</p><button id="f-auto">Auto-pick for '+esc(pname(onClock(S.picks.length)))+'</button> <button id="f-undo"'+(S.picks.length?'':' disabled')+'>Undo last pick</button>';
+ }else{
+  h+='<p class="sm" style="margin:0">Draft complete. Scoring starts in Week '+startWeek()+'.</p>';
+ }
+ el.innerHTML=h+'</div>';
+ var b=$('f-start');if(b)b.addEventListener('click',startDraft);
+ b=$('f-auto');if(b)b.addEventListener('click',function(){var u=onClock(S.picks.length);var best=bestFor(u);if(best)makePick(best.id,u)});
+ b=$('f-undo');if(b)b.addEventListener('click',undoPick);
+}
+
+function startDraft(){
+ var ids=Object.keys(S.teams);for(var i=ids.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var x=ids[i];ids[i]=ids[j];ids[j]=x}
+ var rd=Math.max(7,Math.min(15,parseInt($('f-rd').value,10)||ROUNDS_DEF));
+ var sw=curWeek()+(locked()?1:0);
+ write(S.db.doc('league/config').set({name:'League',rounds:rd,order:ids,status:'drafting',season:(S.state&&S.state.season)||null,startWeek:sw,startedAt:new Date().toISOString()}),'Draft started. Scoring begins in Week '+sw+'.').catch(function(){});
+}
+
+function bestFor(uid){
+ var taken=drafted(),t=S.teams[uid]||{},have={};(t.roster||[]).forEach(function(id){var p=PBY[id];if(p)have[p.pos]=(have[p.pos]||0)+1});
+ var need={QB:1,RB:2,WR:2,TE:1};
+ var avail=POOL.filter(function(p){return !taken[p.id]});
+ var n=avail.filter(function(p){return (have[p.pos]||0)<need[p.pos]&&!p.miss});
+ return n[0]||avail.filter(function(p){return !p.miss})[0]||avail[0];
+}
+
+function makePick(pid,uid){
+ if(S.busy)return;var n=S.picks.length;if(n>=totalPicks())return;
+ if(onClock(n)!==uid){msg('It is not that team\'s turn.');return}
+ if(drafted()[pid]){msg('That player was just taken.');return}
+ S.busy=true;var ref=S.db.doc('picks/p'+String(n).padStart(3,'0'));
+ ref.get().then(function(snap){
+  if(snap.exists){msg('Someone else just made pick '+(n+1)+'. Refreshing.');return}
+  return ref.set({n:n,uid:uid,pid:pid,at:new Date().toISOString()}).then(function(){
+   var t=S.teams[uid]||{};return S.db.doc('teams/'+uid).update({roster:(t.roster||[]).filter(function(x){return x!==pid}).concat([pid])});
+  }).then(function(){var p=PBY[pid];msg('Pick '+(n+1)+': '+(p?p.name:pid)+' to '+pname(uid)+'.');
+   if(n+1>=totalPicks()&&S.owner)S.db.doc('league/config').update({status:'done',doneAt:new Date().toISOString()}).catch(function(){})});
+ }).catch(function(e){msg('The pick was not saved: '+(e&&e.message||e))}).then(function(){S.busy=false;var m=$('f-msg').textContent;render();msg(m)});
+}
+
+function undoPick(){
+ var last=S.picks[S.picks.length-1];if(!last||S.busy)return;S.busy=true;
+ var t=S.teams[last.uid]||{};
+ S.db.doc('picks/p'+String(last.n).padStart(3,'0')).delete().then(function(){return S.db.doc('teams/'+last.uid).update({roster:(t.roster||[]).filter(function(x){return x!==last.pid})})})
+ .then(function(){msg('Last pick undone.')}).catch(function(e){msg('Undo failed: '+(e&&e.message||e))}).then(function(){S.busy=false;var m=$('f-msg').textContent;render();msg(m)});
+}
+
+function poolHtml(list,btn){
+ var q=S.q.toLowerCase();
+ list=list.filter(function(p){return (S.tab==='ALL'||p.pos===S.tab)&&(!q||p.name.toLowerCase().indexOf(q)>=0||T[p.k].n.toLowerCase().indexOf(q)>=0)}).slice(0,80);
+ var lw=lastWeekPts();
+ return list.map(function(p){var b=btn(p);var v=lw.d&&lw.d.points?lw.d.points[p.id]:undefined;
+  return '<div class="fr"><span class="fpill">'+p.pos+'</span><div style="min-width:0"><div style="font-size:14px;font-weight:500">'+esc(p.name)+(p.miss?' <span class="pend">check status</span>':'')+'</div><div class="sm">'+esc(T[p.k].n)+' · proj '+f1(p.proj)+(lw.w?' · W'+lw.w+' '+(typeof v==='number'?f1(v):'0.0'):'')+'</div></div>'+b+'</div>'}).join('')||'<p class="sm" style="padding:10px 0">No players match.</p>';
+}
+function lastWeekPts(){for(var w=curWeek();w>=1;w--){var d=S.weeks['w'+w];if(d&&d.status==='final')return {w:w,d:d}}return {}}
+function filters(id){
+ return '<input id="'+id+'-q" class="fin" type="search" placeholder="Search player or team" aria-label="Search players" value="'+esc(S.q)+'" style="margin:0 0 8px"><div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap">'+
+  ['ALL','QB','RB','WR','TE'].map(function(p){return '<button class="ftab'+(S.tab===p?' act':'')+'" data-tab="'+p+'">'+(p==='ALL'?'All':p)+'</button>'}).join('')+'</div>';
+}
+function bindFilters(id,el,rerender){
+ var q=$(id+'-q');if(q)q.addEventListener('input',function(e){S.q=e.target.value;rerender(true)});
+ el.querySelectorAll('[data-tab]').forEach(function(b){b.addEventListener('click',function(){S.tab=b.getAttribute('data-tab');rerender()})});
+}
+
+function renderDraft(keepFocus){
+ var el=$('f-draft'),L=S.league;
+ if(!L||L.status!=='drafting'||draftDone()){el.innerHTML='';return}
+ var n=S.picks.length,N=order().length,uid=onClock(n),mine=uid===S.me,taken=drafted();
+ var h='<div class="clock"><div class="sm">Round '+(Math.floor(n/N)+1)+' of '+L.rounds+' · pick '+(n+1)+' of '+totalPicks()+'</div><div style="font-size:17px;font-weight:600">'+(mine?'You are on the clock':esc(pname(uid))+' is on the clock')+'</div>'+
+  '<div class="sm">Snake order: '+order().map(function(u,i){return (i+1)+'. '+esc(pname(u))}).join(' · ')+'</div></div>';
+ h+='<div class="cols" style="margin-bottom:12px"><div class="card"><p class="sec" style="margin-top:0">Recent picks</p>'+(S.picks.slice(-8).reverse().map(function(p){var pl=PBY[p.pid];return '<div class="sm">'+(Math.floor(p.n/N)+1)+'.'+String(p.n%N+1).padStart(2,'0')+' '+esc(pname(p.uid))+': <b style="font-weight:500">'+esc(pl?pl.name:p.pid)+'</b> '+(pl?pl.pos:'')+'</div>'}).join('')||'<div class="sm">No picks yet.</div>')+'</div>'+
+  '<div class="card"><p class="sec" style="margin-top:0">Your roster</p>'+(((S.teams[S.me]||{}).roster||[]).map(function(id){var p=PBY[id];return '<div class="sm">'+(p?p.pos+' '+esc(p.name)+' · '+esc(T[p.k].n):esc(id))+'</div>'}).join('')||'<div class="sm">Empty.</div>')+'</div></div>';
+ h+='<p class="sec">Available players</p>'+filters('fd')+'<div class="fpool" id="fd-pool">'+poolHtml(POOL.filter(function(p){return !taken[p.id]}),function(p){return '<button data-pick="'+esc(p.id)+'" style="font-size:13px;padding:4px 10px"'+(mine&&!S.busy?'':' disabled')+'>Draft</button>'})+'</div>';
+ var pos=keepFocus&&document.activeElement&&document.activeElement.id==='fd-q'?document.activeElement.selectionStart:null;
+ el.innerHTML=h;bindFilters('fd',el,renderDraft);
+ if(pos!==null){var q=$('fd-q');q.focus();q.setSelectionRange(pos,pos)}
+ el.querySelectorAll('[data-pick]').forEach(function(b){b.addEventListener('click',function(){makePick(b.getAttribute('data-pick'),S.me)})});
+}
+
+function eligible(slot,p){return slot==='FLEX'?p.pos!=='QB':p.pos===slot}
+function renderTeam(keepFocus){
+ var el=$('f-team'),t=S.me&&S.teams[S.me];
+ if(!t||!draftDone()){el.innerHTML='';return}
+ var w=curWeek(),d=S.weeks['w'+w]||{},lk=locked(),saved=t.lineups&&t.lineups['w'+w],lu=S.edit||lineupFor(t,w)||autoLineup(t),roster=(t.roster||[]);
+ var pend=(d.pending||[]);
+ var h='<div class="card" style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline"><p class="sec" style="margin:0">'+esc(t.name)+' · Week '+w+' lineup</p><span class="sm">'+(lk?'🔒 Locked since '+fmtET(S.state.lockAt):(S.state&&S.state.lockAt?'Locks '+fmtET(S.state.lockAt):''))+'</span></div>';
+ if(S.edit)h+='<p class="pend" style="margin:6px 0 0">Unsaved changes.</p>';
+ else if(!saved&&!lineupFor(t,w))h+='<p class="pend" style="margin:6px 0 0">No lineup saved yet. Starters score only once a lineup is saved.</p>';
+ else if(!saved)h+='<p class="sm" style="margin:6px 0 0">Carried over from your last lineup.</p>';
+ var used={};lu.forEach(function(id){if(id)used[id]=1});
+ SLOTS.forEach(function(s,i){
+  var id=lu[i],p=id&&PBY[id],v=id&&d.points?d.points[id]:undefined;
+  var opts='<option value="">Empty</option>'+roster.map(function(r){var q=PBY[r];if(!q||!eligible(s,q))return '';if(used[r]&&r!==id)return '';return '<option value="'+esc(r)+'"'+(r===id?' selected':'')+'>'+esc(q.name)+' ('+q.pos+', '+esc(q.k)+')</option>'}).join('');
+  h+='<div class="fr"><span class="fpill">'+s+'</span><div style="min-width:0">'+(lk?'<div style="font-size:14px;font-weight:500">'+(p?esc(p.name)+' <span class="sm">'+p.pos+', '+esc(T[p.k].n)+'</span>':'<span class="sm">Empty</span>')+'</div>':'<select class="fsel" data-slot="'+i+'" aria-label="'+s+' starter">'+opts+'</select>')+'</div><div style="text-align:right;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums">'+(typeof v==='number'?f1(v):(id&&pend.indexOf(id)>=0?'<span class="pend">pending</span>':'<span class="sm">–</span>'))+'</div></div>';
+ });
+ if(!lk)h+='<div style="margin-top:10px"><button id="f-save" class="pri">Save Week '+w+' lineup</button></div>';
+ var bench=roster.filter(function(r){return lu.indexOf(r)<0});
+ h+='<p class="sec">Bench</p>'+(bench.map(function(r){var p=PBY[r];var v=d.points?d.points[r]:undefined;return '<div class="sm">'+(p?p.pos+' '+esc(p.name)+' · '+esc(T[p.k].n):esc(r))+(typeof v==='number'?' · '+f1(v)+' (not counted)':'')+'</div>'}).join('')||'<div class="sm">Nobody on the bench.</div>')+'</div>';
+ var own=owned(),full=roster.length>=((S.league&&S.league.rounds)||ROUNDS_DEF);
+ h+='<div class="card" style="margin-bottom:12px"><p class="sec" style="margin-top:0">Free agents</p><p class="sm" style="margin:0 0 8px">Your roster is kept all season. '+(full?'Your roster is full, so choose who to drop before adding someone.':'You have an open roster spot.')+'</p>'+
+  (full?'<label class="sm">Drop <select id="f-drop" class="fsel"><option value="">Choose a player</option>'+roster.map(function(r){var p=PBY[r];return '<option value="'+esc(r)+'"'+(S.drop===r?' selected':'')+'>'+(p?esc(p.name)+' ('+p.pos+')':esc(r))+'</option>'}).join('')+'</select></label>':'')+
+  '<div style="margin-top:8px">'+filters('fa')+'</div><div class="fpool">'+poolHtml(POOL.filter(function(p){return !own[p.id]}),function(p){return '<button data-add="'+esc(p.id)+'" style="font-size:13px;padding:4px 10px">Add</button>'})+'</div></div>';
+ var pos=keepFocus&&document.activeElement&&document.activeElement.id==='fa-q'?document.activeElement.selectionStart:null;
+ el.innerHTML=h;bindFilters('fa',el,renderTeam);
+ if(pos!==null){var q=$('fa-q');q.focus();q.setSelectionRange(pos,pos)}
+ el.querySelectorAll('[data-slot]').forEach(function(s){s.addEventListener('change',function(){var c=lu.slice();c[+s.getAttribute('data-slot')]=s.value||null;S.edit=c;renderTeam()})});
+ var sv=$('f-save');if(sv)sv.addEventListener('click',function(){saveLineup(lu.slice())});
+ var dr=$('f-drop');if(dr)dr.addEventListener('change',function(){S.drop=dr.value});
+ el.querySelectorAll('[data-add]').forEach(function(b){b.addEventListener('click',function(){addFA(b.getAttribute('data-add'))})});
+}
+function autoLineup(t){var r=(t.roster||[]).map(function(id){return PBY[id]}).filter(Boolean).sort(function(a,b){return b.proj-a.proj}),used={},out=[];
+ SLOTS.forEach(function(s){var p=r.filter(function(x){return !used[x.id]&&eligible(s,x)})[0];out.push(p?p.id:null);if(p)used[p.id]=1});return out}
+function saveLineup(cur){
+ if(locked()){msg('This week\'s lineups are locked.');return}
+ var t=S.teams[S.me],l={};for(var k in (t.lineups||{}))l[k]=t.lineups[k];l['w'+curWeek()]=cur;
+ write(S.db.doc('teams/'+S.me).update({lineups:l}),'Week '+curWeek()+' lineup saved.').then(function(){S.edit=null;renderTeam()}).catch(function(){});
+}
+function addFA(pid){
+ var t=S.teams[S.me],r=(t.roster||[]).slice(),max=(S.league&&S.league.rounds)||ROUNDS_DEF;
+ if(owned()[pid]){msg('That player is already on a team.');return}
+ if(r.length>=max){if(!S.drop){msg('Choose a player to drop first.');return}r=r.filter(function(x){return x!==S.drop})}
+ r.push(pid);var upd={roster:r};
+ if(S.drop&&!locked()&&t.lineups&&t.lineups['w'+curWeek()]){var l={};for(var k in t.lineups)l[k]=t.lineups[k];l['w'+curWeek()]=l['w'+curWeek()].map(function(x){return x===S.drop?null:x});upd.lineups=l}
+ var p=PBY[pid];S.drop='';write(S.db.doc('teams/'+S.me).update(upd),'Added '+(p?p.name:pid)+'.').catch(function(){});
+}
+
+function renderStand(){
+ var el=$('f-stand'),ids=Object.keys(S.teams);
+ if(!ids.length||!draftDone()){el.innerHTML='';return}
+ var w=curWeek(),rows=ids.map(function(u){var s=season(S.teams[u]);return {u:u,tot:s.tot,wk:wkPts(S.teams[u],w)}}).sort(function(a,b){return b.tot-a.tot||b.wk-a.wk});
+ el.innerHTML='<div class="card"><p class="sec" style="margin-top:0">League standings</p><div class="scroll"><table class="rt"><tr><th>#</th><th>Team</th><th class="n">Running total</th><th class="n">Week '+w+'</th></tr>'+
+  rows.map(function(r,i){return '<tr'+(r.u===S.me?' class="me"':'')+'><td>'+(i+1)+'</td><td>'+esc(pname(r.u))+(oname(r.u)?' <span class="sm">'+esc(oname(r.u))+'</span>':'')+'</td><td class="n">'+f1(r.tot)+'</td><td class="n">'+f1(r.wk)+'</td></tr>'}).join('')+'</table></div></div>';
+}
+
+function render(){
+ if(S.db&&!S.state)msg('Waiting for the first verified data from the NFL bot.');
+ else if(S.db&&S.league&&S.league.status==='setup'&&!S.owner)msg('Waiting for the commissioner to start the draft.');
+ else if(S.db&&!S.league&&!S.owner)msg('The commissioner hasn\'t opened the league yet. Join now and you\'ll be in the draft.');
+ else if(S.db)msg('');
+ renderTop();renderJoin();renderComm();renderDraft();renderTeam();renderStand();
+}
+function write(p,ok){S.busy=true;return p.then(function(){S.busy=false;render();msg(ok)}).catch(function(e){S.busy=false;render();msg('Not saved: '+(e&&e.message||e));throw e})}
+
+/* ---------- update bar and rankings ---------- */
+function renderBar(d){
+ var bar=$('ubar');if(!d||!d.items||!d.items.length){bar.style.display='none';return}
+ var chips=d.items.map(function(it){return '<span class="ui ui-'+esc(it.type)+'"><b>'+esc(String(it.type).toUpperCase())+'</b> '+esc(it.text)+'<i>✔ '+esc((it.verified_by||[]).join(' + '))+'</i></span>'}).join('');
+ $('utrack').innerHTML=chips+'<span aria-hidden="true">'+chips+'</span>';
+ $('utrack').style.animationDuration=Math.max(30,9*d.items.length)+'s';
+ bar.style.display='block';
+}
+function move(r,p){return !p?'new':p>r?'▲'+(p-r):p<r?'▼'+(r-p):'–'}
+function renderRank(d){
+ if(!d||!d.teams||!d.teams.length)return;
+ $('rk-sub').textContent='Through Week '+d.week+'. Updated '+fmtET(d.updatedAt)+'.';
+ $('rk-tt').textContent='Team power rankings, Week '+d.week;
+ $('rk-tm').innerHTML='<tr><th>#</th><th>Team</th><th class="n">Record</th><th class="n">Pt diff</th><th class="n">Move</th></tr>'+d.teams.map(function(r){
+  return '<tr'+(r.team==='CHI'?' class="me"':'')+'><td>'+esc(r.rank)+'</td><td>'+esc(r.name)+'</td><td class="n">'+esc(r.w)+'-'+esc(r.l)+(r.t?'-'+esc(r.t):'')+'</td><td class="n">'+(r.pd>0?'+':'')+esc(r.pd)+'</td><td class="n">'+move(r.rank,r.prev)+'</td></tr>'}).join('');
+ var hs=(d.history&&d.history.CHI)||[];
+ $('rk-hist').innerHTML=hs.length?hs.map(function(h){var pct=Math.round((33-h.rank)/32*100);return '<div style="display:grid;grid-template-columns:44px minmax(0,1fr) 34px;gap:8px;align-items:center;margin:3px 0"><span class="sm">Wk '+esc(h.week)+'</span><div style="height:12px;background:var(--bg-neutral);border-radius:3px"><div style="height:100%;width:'+pct+'%;background:#E8601C;border-radius:3px"></div></div><span style="font-size:13px;font-weight:600;text-align:right">#'+esc(h.rank)+'</span></div>'}).join(''):'No data yet.';
+ $('rk-pt').textContent='Bears player rankings, Week '+d.playerWeek;
+ var groups=['ALL','QB','RB','WR','TE'];
+ $('rk-pl').innerHTML='<div class="scroll"><table class="rt"><tr><th>#</th><th>Player</th><th>Pos</th><th class="n">Week pts</th><th class="n">Season</th><th class="n">Move</th></tr>'+(d.players||[]).filter(function(p){return p.scope==='ALL'}).map(function(p){return '<tr><td>'+esc(p.rank)+'</td><td>'+esc(p.player)+'</td><td>'+esc(p.pos)+'</td><td class="n">'+f1(p.pts)+'</td><td class="n">'+f1(p.season)+'</td><td class="n">'+move(p.rank,p.prev)+'</td></tr>'}).join('')+'</table></div>';
+}
+
+/* ---------- connect ---------- */
+var tmo=setTimeout(function(){if(!S.db)msg('The league needs a signed-in claude.ai account with access to this page. Matchups still work without it.')},10000);
+Promise.all([window.claude?claude.use('db'):null,window.claude?claude.use('user'):null]).then(function(r){
+ var db=r[0],user=r[1];clearTimeout(tmo);
+ if(!db){msg('The league needs a signed-in claude.ai account with access to this page. Matchups still work without it.');return}
+ S.db=db;S.user=user;
+ return Promise.all([user?user.id():null,user?user.isOwner():false]).then(function(x){S.me=x[0];S.owner=!!x[1];
+  db.doc('site/ticker').onSnapshot(function(s){renderBar(s.exists?s.data():null)},function(){});
+  db.doc('site/rankings').onSnapshot(function(s){if(s.exists)renderRank(s.data())},function(){});
+  db.doc('site/state').onSnapshot(function(s){S.state=s.exists?s.data():null;render()},function(){});
+  db.doc('league/config').onSnapshot(function(s){S.league=s.exists?s.data():null;render()},function(){});
+  db.collection('teams').onSnapshot(function(q){var m={};q.docs.forEach(function(d){m[d.id]=d.data()});S.teams=m;resolveNames();render()},function(e){msg('Could not load teams: '+(e&&e.message||e))});
+  db.collection('picks').onSnapshot(function(q){S.picks=q.docs.map(function(d){return d.data()}).sort(function(a,b){return a.n-b.n});render()},function(){});
+  db.collection('weeks').onSnapshot(function(q){var m={};q.docs.forEach(function(d){m[d.id]=d.data()});S.weeks=m;render()},function(){});
+  setInterval(function(){renderTop();if(!S.busy&&document.activeElement&&document.activeElement.tagName!=='SELECT'&&document.activeElement.tagName!=='INPUT')renderTeam()},60000);
+ });
+}).catch(function(e){msg('Could not connect to the league: '+(e&&e.message||e))});
+function resolveNames(){if(!S.user||!S.user.profiles)return;var ids=Object.keys(S.teams);S.user.profiles(ids).then(function(ps){ids.forEach(function(u){S.names[u]=(ps&&ps[u]&&ps[u].name)||''});renderStand()}).catch(function(){})}
+render();
+
+/* ---------- routing ---------- */
+function route(){
+ var h=location.hash,v=h==='#fantasy'?'f':h==='#rankings'?'r':'m';
+ $('v-match').style.display=v==='m'?'block':'none';
+ $('v-fan').style.display=v==='f'?'block':'none';
+ $('v-rank').style.display=v==='r'?'block':'none';
+ [['nv-m','m'],['nv-f','f'],['nv-r','r']].forEach(function(b){var e=$(b[0]);e.style.borderColor=v===b[1]?'var(--text-primary)':'';e.style.fontWeight=v===b[1]?'600':'400'});
+ document.title=v==='f'?'Fantasy | NFL Matchup Lab':v==='r'?'Rankings | NFL Matchup Lab':'NFL Matchup Lab';
+}
+$('nv-m').addEventListener('click',function(){location.hash='matchups'});
+$('nv-f').addEventListener('click',function(){location.hash='fantasy'});
+$('nv-r').addEventListener('click',function(){location.hash='rankings'});
+window.addEventListener('hashchange',route);
+route();
+}
+</script>
+
+</main>
+</body>
+</html>

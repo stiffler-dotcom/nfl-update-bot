@@ -1,0 +1,129 @@
+# NFL Update Bot (starting with the Chicago Bears)
+
+A bot that checks NFL data every day, ranks teams and players every week, and
+publishes an **update bar** with upcoming games, injuries, players who will
+miss the game, and score updates.
+
+Pure Python 3.10+ standard library. No packages to install.
+
+## The "two-factor" check
+
+Nothing reaches the update bar unless **two independent sources report the same
+thing**:
+
+| Data | Sources | Must match |
+|---|---|---|
+| Schedule and scores | ESPN, TheSportsDB | kickoff (±10 min), status, both scores |
+| Injuries / out players | Bears official site, ESPN, Sleeper (any 2 of 3) | player, team, injury status |
+| Player stats (rankings + fantasy points) | ESPN box scores, Sleeper | every stat field, exactly |
+
+The official club injury report (chicagobears.com/team/injury-report) adds the
+team's own game designations and practice participation. Add more clubs in
+`nfl_bot/sources/official.py` (and allow each club's host in the environment's
+network settings).
+
+Anything that disagrees, or appears in only one source, is **held**. It is
+logged, shown in the "Held back" table, and checked again on the next run. If a
+source is down, the bot keeps the last verified data and doesn't publish from
+one source alone. Rankings are computed only from verified results and stats.
+
+## Quick start
+
+```bash
+python3 -m nfl_bot demo      # offline sample run -> output/demo/index.html
+python3 -m nfl_bot daily     # live: games, scores, injuries -> output/index.html
+python3 -m nfl_bot weekly    # live: verify stats, compute team + player rankings
+python3 -m nfl_bot scores    # live: refresh scores only
+python3 -m nfl_bot status    # list held items and why
+python3 -m nfl_bot run       # keep running on the built-in schedule
+python3 -m unittest discover -s tests
+```
+
+Open `output/index.html` in a browser (it refreshes every 60 s), or read
+`output/ticker.json` to feed another display.
+
+## Website (NFL Matchup Lab)
+
+The site can't call outside APIs, so the bot pushes verified data into the
+site's shared database:
+
+| Document | Contents |
+|---|---|
+| `site/ticker` | update bar items, each with the sources that confirmed it |
+| `site/rankings` | team power rankings, Bears rank history, Bears player rankings |
+| `site/state` | current fantasy week and when its lineups lock (first kickoff) |
+| `weeks/w<N>` | verified fantasy points for every player that week |
+
+Fantasy points lock as soon as a player's game is final and both sources agree
+on his stat line, and written points are never changed. When every game of the
+week is final and verified, the week is marked final and added to the running
+total, and the weekly counter restarts at zero. A stat line the sources still
+disagree on gets until 40 hours after the last kickoff to match; then the week
+locks without it.
+
+League data (`league/config`, `teams/<id>`, `picks/p###`) is written by the site
+itself: members join, the commissioner (the page owner) starts a snake draft,
+rosters stay with each team all season, and lineups lock at the week's first
+kickoff and carry over until changed.
+
+### Sync procedure (what the scheduled job does)
+
+1. Read the current `site/state`, `site/ticker`, `site/rankings` and the
+   `weeks/w<N>` docs for the current week ±1, and save them as
+   `existing.json`: `{"<path>": {"version": <n>, "data": {...}}}`.
+2. `python3 -m nfl_bot sync --existing existing.json --out ops.json`
+3. Apply `ops.json` to the site's database. Each op carries `ifVersion` for
+   documents that already exist; if one is refused because the document
+   changed, read it again and rerun from step 1.
+
+## Schedule
+
+Recommended (times ET):
+
+| When | Job | Why |
+|---|---|---|
+| Daily 9:00 AM | `sync` | games, injuries, update bar |
+| Wednesday 5:00 PM | `sync` | official club injury reports are posted by ~4 PM; the previous week locks and the counter resets |
+| Thursday, Sunday and Monday nights, after games | `sync` | final scores and fantasy points |
+
+`python3 -m nfl_bot run` keeps a local copy running on the same timetable and
+writes the stand-alone update bar to `output/index.html`.
+
+## Rankings
+
+* **Team power rankings** (all 32 teams, so the Bears' rank means something):
+  45% win %, 25% point differential, 15% strength of schedule, 15% last-3-games form.
+  Shows movement from the previous week.
+* **Player rankings** (Bears QB/RB/WR/TE): half-PPR fantasy points for the week,
+  overall and by position, with season totals and movement.
+
+## Settings (environment variables)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NFL_BOT_TEAMS` | `CHI` | Teams to follow, comma-separated, e.g. `CHI,GB,DET,MIN` |
+| `NFL_BOT_DATA` | `data` | SQLite database and caches |
+| `NFL_BOT_OUTPUT` | `output` | Update bar output |
+| `SPORTSDB_API_KEY` | `123` | TheSportsDB key (free key by default) |
+
+## Layout
+
+```
+nfl_bot/
+  sources/espn.py, sportsdb.py, sleeper.py   adapters -> normalized records
+  verify.py      two-source verification gate
+  storage.py     SQLite (verified data, held items, rankings)
+  rankings.py    team power + player rankings
+  ticker.py      update bar (ticker.json + index.html)
+  bot.py         jobs, scheduler, CLI
+  demo.py        offline sample data with planted disagreements
+```
+
+## Notes
+
+* ESPN, Sleeper and TheSportsDB endpoints are free and unofficial, and they can
+  change. Parsers are covered by tests built from their response formats. Run
+  `daily` once on a networked machine to confirm.
+* The free TheSportsDB key is rate-limited and may lag on live scores. When it
+  lags, live scores are held until both sources agree. A paid key
+  (`SPORTSDB_API_KEY`) updates faster.

@@ -1,0 +1,241 @@
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+import tempfile
+
+from nfl_bot import demo, rankings
+from nfl_bot.bot import Bot
+from nfl_bot.config import Config
+from nfl_bot.models import FINAL, IN_PROGRESS, SCHEDULED, Game, Injury, PlayerStats, norm_name
+from nfl_bot.sources import espn, sleeper, sportsdb
+from nfl_bot.storage import Store
+from nfl_bot.teams import canonical_team
+from nfl_bot import ticker
+from nfl_bot.verify import MISMATCH, SINGLE_SOURCE, VERIFIED, verify_games, verify_injuries, verify_stats
+
+
+class Normalization(unittest.TestCase):
+    def test_team_aliases(self):
+        for raw in ("CHI", "chi", "Chicago Bears", "Bears"):
+            self.assertEqual(canonical_team(raw), "CHI")
+        self.assertEqual(canonical_team("WSH"), "WAS")
+        self.assertEqual(canonical_team("Washington Commanders"), "WAS")
+        self.assertIsNone(canonical_team("Chicago Cubs"))
+
+    def test_names(self):
+        self.assertEqual(norm_name("D'Andre Swift Jr."), norm_name("DAndre Swift"))
+        self.assertEqual(norm_name("A.J. Brown"), "aj brown")
+
+
+class Verification(unittest.TestCase):
+    def g(self, **kw):
+        base = dict(season=2026, week=14, home="CHI", away="GB", kickoff="2026-12-13T18:00:00Z",
+                    status=IN_PROGRESS, home_score=14, away_score=7)
+        base.update(kw)
+        return Game(**base)
+
+    def test_agreeing_score_is_verified(self):
+        [r] = verify_games(("A", [self.g()]), ("B", [self.g(kickoff="2026-12-13T18:05:00Z")]))
+        self.assertEqual(r.status, VERIFIED)
+        self.assertEqual(r.sources, ("A", "B"))
+
+    def test_score_disagreement_is_held(self):
+        [r] = verify_games(("A", [self.g()]), ("B", [self.g(home_score=21)]))
+        self.assertEqual(r.status, MISMATCH)
+        self.assertIn("home_score", r.diffs)
+        self.assertIsNone(r.record)
+
+    def test_kickoff_outside_tolerance_is_held(self):
+        [r] = verify_games(("A", [self.g()]), ("B", [self.g(kickoff="2026-12-13T21:25:00Z")]))
+        self.assertEqual(r.status, MISMATCH)
+
+    def test_one_source_only_is_held(self):
+        res = verify_injuries(("A", [Injury("X Y", "CHI", "WR", "Out")]), ("B", []))
+        self.assertEqual(res[0].status, SINGLE_SOURCE)
+
+    def test_injury_fills_missing_detail_from_second_source(self):
+        [r] = verify_injuries(("A", [Injury("X Y", "CHI", "", "Out")]),
+                              ("B", [Injury("X. Y.", "CHI", "WR", "Out", "Knee")]))
+        self.assertTrue(r.ok)
+        self.assertEqual((r.record.position, r.record.detail), ("WR", "Knee"))
+
+    def test_stats_must_match_exactly(self):
+        a = PlayerStats(2026, 1, "X Y", "CHI", "WR", {"rec": 5, "rec_yds": 80})
+        b = PlayerStats(2026, 1, "X Y", "CHI", "WR", {"rec": 5, "rec_yds": 80, "rec_td": 0})
+        self.assertTrue(verify_stats(("A", [a]), ("B", [b]))[0].ok)
+        b.stats["rec_yds"] = 81
+        self.assertFalse(verify_stats(("A", [a]), ("B", [b]))[0].ok)
+
+
+class ThreeSources(unittest.TestCase):
+    def inj(self, status, detail=""):
+        return [Injury("X Y", "CHI", "WR", status, detail)]
+
+    def test_any_two_of_three_confirm(self):
+        [r] = verify_injuries(("Official", self.inj("Out", "Knee; practice: Wed DNP")),
+                              ("ESPN", self.inj("Out")), ("Sleeper", self.inj("Questionable")))
+        self.assertTrue(r.ok)
+        self.assertEqual(r.sources, ("Official", "ESPN"))
+        self.assertEqual(r.record.status, "Out")
+        self.assertIn("practice", r.record.detail)
+
+    def test_three_way_disagreement_is_held(self):
+        [r] = verify_injuries(("A", self.inj("Out")), ("B", self.inj("Doubtful")), ("C", self.inj("Questionable")))
+        self.assertEqual(r.status, MISMATCH)
+        self.assertEqual(set(r.diffs["status"]), {"A", "B", "C"})
+
+    def test_one_of_three_is_not_enough(self):
+        [r] = verify_injuries(("A", self.inj("Out")), ("B", []), ("C", []))
+        self.assertEqual(r.status, SINGLE_SOURCE)
+
+
+class Parsers(unittest.TestCase):
+    def test_official_injury_report(self):
+        from nfl_bot.sources.official import parse_injury_report
+        page = ('<span class="nfl-o-injury-report__club-name">Chicago Bears</span></div><div>'
+                "<table><thead><tr><th>Player</th><th>Position</th><th>Injury</th><th>Wed</th><th>Thu</th>"
+                "<th>Fri</th><th>Game Status</th></tr></thead><tbody>"
+                "<tr><td><a>X Y</a></td><td>TE</td><td>Knee</td><td>DNP</td><td>DNP</td><td>DNP</td><td>OUT</td></tr>"
+                "<tr><td>Z W</td><td>OL</td><td>Elbow</td><td>FP</td><td>FP</td><td>FP</td><td>(-)</td></tr>"
+                "</tbody></table>")
+        [i] = parse_injury_report(page)
+        self.assertEqual((i.player, i.team, i.status), ("X Y", "CHI", "Out"))
+        self.assertEqual(i.detail, "Knee; practice: Wed DNP Thu DNP Fri DNP")
+
+    """Payloads mirror the shape of each public API's responses."""
+
+    def test_espn_scoreboard(self):
+        data = {"events": [{"id": "401", "date": "2026-12-13T18:00Z", "week": {"number": 14},
+                            "status": {"type": {"state": "in", "name": "STATUS_IN_PROGRESS", "shortDetail": "Q2 3:10"}},
+                            "competitions": [{"competitors": [
+                                {"homeAway": "home", "score": "10", "team": {"abbreviation": "CHI"}},
+                                {"homeAway": "away", "score": "3", "team": {"abbreviation": "GB"}}]}]}]}
+        [g] = espn.parse_scoreboard(data, 2026, 14)
+        self.assertEqual((g.home, g.away, g.status, g.home_score, g.away_score), ("CHI", "GB", IN_PROGRESS, 10, 3))
+        self.assertEqual(g.kickoff, "2026-12-13T18:00:00Z")
+
+    def test_espn_injuries(self):
+        data = {"injuries": [{"displayName": "Chicago Bears", "injuries": [
+            {"status": "Injured Reserve", "athlete": {"displayName": "X Y", "position": {"abbreviation": "OT"}},
+             "details": {"type": "Knee"}},
+            {"status": "Day-To-Day", "athlete": {"displayName": "Z W"}}]}]}
+        [i] = espn.parse_injuries(data)
+        self.assertEqual((i.team, i.status, i.detail), ("CHI", "IR", "Knee"))
+
+    def test_espn_boxscore(self):
+        summary = {"boxscore": {"players": [{"team": {"abbreviation": "CHI"}, "statistics": [
+            {"name": "receiving", "keys": ["receptions", "receivingYards", "yardsPerReception", "receivingTouchdowns"],
+             "athletes": [{"athlete": {"displayName": "X Y"}, "stats": ["6", "102", "17", "1"]}]},
+            {"name": "fumbles", "keys": ["fumbles", "fumblesLost"],
+             "athletes": [{"athlete": {"displayName": "X Y"}, "stats": ["1", "1"]}]}]}]}}
+        [p] = espn.parse_boxscore(summary, 2026, 14)
+        self.assertEqual(p.stats, {"rec": 6, "rec_yds": 102, "rec_td": 1, "fum_lost": 1})
+
+    def test_sportsdb_events(self):
+        data = {"events": [
+            {"strHomeTeam": "Chicago Bears", "strAwayTeam": "Green Bay Packers", "intHomeScore": "24",
+             "intAwayScore": "20", "strStatus": "FT", "strTimestamp": "2026-12-13T18:00:00", "intRound": "14"},
+            {"strHomeTeam": "Detroit Lions", "strAwayTeam": "Chicago Bears", "intHomeScore": None,
+             "intAwayScore": None, "strStatus": "NS", "dateEvent": "2026-12-20", "strTime": "18:00:00"}]}
+        a, b = sportsdb.parse_events(data, 2026, 14)
+        self.assertEqual((a.status, a.home_score, a.away, a.kickoff), (FINAL, 24, "GB", "2026-12-13T18:00:00Z"))
+        self.assertEqual((b.status, b.home_score, b.kickoff), (SCHEDULED, None, "2026-12-20T18:00:00Z"))
+
+    def test_sleeper(self):
+        players = {"1": {"full_name": "X Y", "team": "CHI", "position": "WR", "injury_status": "Out",
+                         "injury_body_part": "Hamstring"},
+                   "2": {"full_name": "Z W", "team": "CHI", "position": "LB", "injury_status": None}}
+        [i] = sleeper.parse_injuries(players)
+        self.assertEqual((i.player, i.status, i.detail), ("X Y", "Out", "Hamstring"))
+        [p] = sleeper.parse_stats({"1": {"rec": 4.0, "rec_yd": 55.0}, "2": {"tkl": 9}}, players, 2026, 3)
+        self.assertEqual((p.stats["rec"], p.stats["rec_yds"], p.stats["rec_td"]), (4, 55, 0))
+
+
+class Rankings(unittest.TestCase):
+    def test_fantasy_points(self):
+        self.assertEqual(rankings.fantasy_points({"pass_yds": 250, "pass_td": 2, "pass_int": 1}), 16.0)
+        self.assertEqual(rankings.fantasy_points({"rec": 5, "rec_yds": 70, "rec_td": 1}), 15.5)
+
+    def test_unbeaten_team_ranks_first(self):
+        games = [dict(week=1, kickoff="a", status=FINAL, home="CHI", away="GB", home_score=30, away_score=10),
+                 dict(week=2, kickoff="b", status=FINAL, home="DET", away="CHI", home_score=7, away_score=21)]
+        rows = rankings.team_power_rankings(games, 2)
+        self.assertEqual(rows[0]["team"], "CHI")
+        self.assertEqual(len(rows), 32)
+
+
+class EndToEnd(unittest.TestCase):
+    def test_demo_only_publishes_verified_items(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Config(teams={"CHI"}, data_dir=Path(tmp), output_dir=Path(tmp) / "out")
+            page = demo.run_demo(cfg)
+            self.assertTrue(Path(page).exists())
+            store = Store(Path(tmp) / "demo.sqlite3")
+            items = ticker.build_items(store, cfg, 2026, demo.DEMO_NOW)
+            text = " | ".join(i["text"] for i in items)
+            self.assertIn("LIVE CHI", text)
+            self.assertIn("WILL MISS Week 14", text)          # Out player misses the live game
+            self.assertIn("Devin Cole", text)
+            self.assertNotIn("Chris Nolan", text)             # sources disagree -> held
+            self.assertNotIn("Sam Ortiz", text)               # one source only -> held
+            self.assertNotIn("Rival Player", text)            # not a Bears player
+            self.assertTrue(all(len(i["verified_by"]) == 2 for i in items if i["type"] != "ranking"))
+            names = {r["player"] for r in store.player_rankings(2026, 13)}
+            self.assertNotIn("Tyler Shaw", names)             # stat line held -> not ranked
+
+    def test_source_outage_keeps_last_verified_data(self):
+        a, b = demo.make_sources()
+
+        class Down:
+            name = "Down"
+            def injuries(self):
+                raise RuntimeError("timeout")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(":memory:")
+            cfg = Config(teams={"CHI"}, data_dir=Path(tmp), output_dir=Path(tmp))
+            bot = Bot(cfg, store, games_src=a, games_check_src=b, injury_src=a, injury_check_src=b,
+                      stats_src=a, stats_check_src=b, week_src=[a])
+            bot.refresh_injuries()
+            before = store.injuries({"CHI"})
+            bot.pairs["injuries"] = (a, Down())
+            bot.refresh_injuries()
+            self.assertEqual(store.injuries({"CHI"}), before)
+            self.assertTrue(before)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class SiteSync(unittest.TestCase):
+    def make_bot(self, tmp):
+        a, b = demo.make_sources()
+        cfg = Config(teams={"CHI"}, data_dir=Path(tmp), output_dir=Path(tmp) / "out")
+        return Bot(cfg, Store(":memory:"), games_src=a, games_check_src=b, injury_src=a,
+                   injury_check_src=b, stats_src=a, stats_check_src=b, week_src=[a])
+
+    def test_points_lock_and_week_resets(self):
+        from nfl_bot import site_sync
+        with tempfile.TemporaryDirectory() as tmp:
+            bot = self.make_bot(tmp)
+            docs = site_sync.build_docs(bot, {}, demo.DEMO_NOW)
+            w13 = docs["weeks/w13"]
+            self.assertEqual(w13["status"], "final")               # all week-13 games final + verified
+            self.assertNotIn("CHI:tyler shaw", w13["points"])     # held stat line earns nothing
+            self.assertEqual(docs["site/state"]["week"], 14)       # counter moved to the next week
+            self.assertEqual(docs["weeks/w14"]["status"], "live")
+
+            # A finished week is never rewritten, and written points never change.
+            existing = {"weeks/w13": {"version": 3, "data": w13},
+                        "weeks/w14": {"version": 2, "data": dict(docs["weeks/w14"], points={"CHI:jordan hale": 99.0})}}
+            docs2 = site_sync.build_docs(self.make_bot(tmp), existing, demo.DEMO_NOW)
+            self.assertNotIn("weeks/w13", docs2)
+            self.assertEqual(docs2["weeks/w14"]["points"]["CHI:jordan hale"], 99.0)
+            ops = site_sync.to_ops(docs2, existing)
+            self.assertEqual([o.get("ifVersion") for o in ops if o["path"] == "weeks/w14"], [2])
+
+    def test_key_matches_site(self):
+        from nfl_bot.site_sync import player_key
+        self.assertEqual(player_key("JAX", "Kyle Pitts Sr."), "JAX:kyle pitts")
+        self.assertEqual(player_key("CHI", "D'Andre Swift"), "CHI:dandre swift")

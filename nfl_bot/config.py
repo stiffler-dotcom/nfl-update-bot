@@ -1,0 +1,36 @@
+"""Settings. Override with environment variables."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .teams import canonical_team
+
+
+def _teams_from_env() -> set[str]:
+    raw = os.environ.get("NFL_BOT_TEAMS", "CHI")
+    teams = {canonical_team(t) for t in raw.split(",") if t.strip()}
+    teams.discard(None)
+    return teams or {"CHI"}
+
+
+@dataclass
+class Config:
+    # Teams whose games, injuries and players the bot follows. Start: Chicago Bears.
+    teams: set[str] = field(default_factory=_teams_from_env)
+    data_dir: Path = Path(os.environ.get("NFL_BOT_DATA", "data"))
+    output_dir: Path = Path(os.environ.get("NFL_BOT_OUTPUT", "output"))
+    upcoming_days: int = 7                 # how far ahead "upcoming game" items look
+    kickoff_tolerance_min: int = 10        # sources may differ slightly on kickoff time
+    daily_hour_et: int = 9                 # daily full check at 9:00 ET
+    weekly_weekday: int = 1                # rankings on Tuesday (Mon=0)
+    # Official club injury reports are posted by ~4 PM ET. Wednesday by default;
+    # add 4 (Friday) for the official game designations, e.g. (2, 4).
+    injury_report_weekdays: tuple = (2,)
+    injury_report_hour_et: int = 17
+    live_poll_minutes: int = 5             # score refresh while a followed game is live
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / "nfl_bot.sqlite3"
