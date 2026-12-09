@@ -845,6 +845,14 @@ button.pri{background:#0B1F3A;color:#fff;border-color:#0B1F3A}
 .spark i{display:block;width:5px;background:#1a5fc4;border-radius:1px}
 .spark i.z{background:var(--border-strong)}
 textarea.fin{font-size:14px;min-height:84px;resize:vertical}
+.imp{border:1px solid #E8601C;border-radius:10px;padding:10px 12px;margin:0 0 10px;background:rgba(232,96,28,.06)}
+.imp-t{font-weight:600;margin:0 0 4px;font-size:15px}
+.imp-s{margin:0 0 6px;padding-left:20px;font-size:14px;line-height:1.7}
+.bm{display:inline-block;background:#0B1F3A;color:#fff;font-weight:600;font-size:13px;padding:3px 10px;border-radius:8px;text-decoration:none;cursor:grab;white-space:nowrap}
+@media(prefers-color-scheme:dark){.bm{background:#E8601C}}
+.imp-d summary{cursor:pointer;font-size:13px;color:var(--text-secondary)}
+.mob{display:none}@media(hover:none){.dsk{display:none}.mob{display:inline}}
+
 </style>
 <div class="card" style="margin-bottom:12px">
  <p class="fh">Your league settings</p>
@@ -858,9 +866,18 @@ textarea.fin{font-size:14px;min-height:84px;resize:vertical}
 <p class="fmsg" id="f-msg">Loading verified player data…</p>
 <div class="card" style="margin-bottom:12px">
  <p class="fh">My roster</p>
- <p class="sm" style="margin:0 0 8px">Paste your team from ESPN (select the roster on your team page, copy, paste here) or add players one at a time.</p>
- <textarea id="f-paste" class="fin" placeholder="Paste your ESPN roster here"></textarea>
- <div style="display:flex;gap:8px;margin:8px 0 10px;flex-wrap:wrap"><button id="f-imp" class="pri" type="button">Import roster</button><button id="f-clr" type="button">Clear roster</button></div>
+ <div class="imp">
+  <p class="imp-t">Import your whole ESPN league in one paste</p>
+  <ol class="imp-s">
+   <li><span class="dsk">Drag this button to your bookmarks bar:</span><span class="mob">Save this button as a bookmark (instructions below):</span> <a id="f-bm" class="bm" href="#" title="Drag me to your bookmarks bar">★ Import ESPN league</a></li>
+   <li>Open your league on <b style="font-weight:500">fantasy.espn.com</b> (signed in) and click that bookmark.</li>
+   <li>Click <b style="font-weight:500">Copy code</b>, come back here and paste it below. Your team, every other team, your scoring and league size fill in at once.</li>
+  </ol>
+  <details class="imp-d"><summary>On a phone or tablet</summary><p class="sm">Bookmarks bars aren't available on phones, so make the bookmark by hand: bookmark this page, then edit that bookmark, name it "Import ESPN league" and replace its address with the code from this button. Then open your league in the browser (not the ESPN app) and pick the bookmark from your bookmarks.</p><button type="button" id="f-bmc">Copy bookmark code</button> <span class="sm" id="f-bmm"></span></details>
+ </div>
+ <textarea id="f-paste" class="fin" placeholder="Paste the league code here. You can also paste your roster copied from ESPN (on your team page press Ctrl+A or ⌘A, then copy)."></textarea>
+ <div style="display:flex;gap:8px;margin:8px 0 10px;flex-wrap:wrap"><button id="f-imp" class="pri" type="button">Import</button><button id="f-clr" type="button">Clear roster</button></div>
+ <div id="f-mine"></div>
  <div class="res"><input id="f-add" class="fin" placeholder="Add a player: type a name" autocomplete="off" aria-label="Add a player to my roster"><div class="res-list" id="f-add-r"></div></div>
  <div id="f-my" style="margin-top:8px"></div>
 </div>
@@ -898,11 +915,11 @@ function nname(s){s=String(s).toLowerCase().replace(/[.']/g,'').replace(/-/g,' '
 var S={db:null,user:null,me:null,owner:false};
 var FP={QB:null,RB:null,WR:null,TE:null,meta:null},P={},LIST=[];
 var SLOTS=['QB','RB','RB','WR','WR','TE','FLEX'];
-var F={sc:'ppr',sz:12,my:[],tms:[],give:[],get:[],with:-1,ed:-1};
+var F={sc:'ppr',sz:12,my:[],tms:[],give:[],get:[],with:-1,ed:-1,lg:null};
 function loadF(){try{var v=JSON.parse(localStorage.getItem('nml-fan')||'null');if(v)apply(v)}catch(e){}}
-function apply(v){['sc','sz','my','tms','give','get','with'].forEach(function(k){if(v[k]!=null)F[k]=v[k]})}
+function apply(v){['sc','sz','my','tms','give','get','with','lg'].forEach(function(k){if(v[k]!=null)F[k]=v[k]})}
 var saveT=null;
-function fanState(){return {sc:F.sc,sz:F.sz,my:F.my,tms:F.tms,give:F.give,get:F.get,with:F.with}}
+function fanState(){return {sc:F.sc,sz:F.sz,my:F.my,tms:F.tms,give:F.give,get:F.get,with:F.with,lg:F.lg||null}}
 function saveF(){var v=fanState();
  try{localStorage.setItem('nml-fan',JSON.stringify(v))}catch(e){}
  clearTimeout(saveT);saveT=setTimeout(function(){if(S.db&&S.me)S.db.doc('prefs/'+S.me).set({team:FAV.team,fan:v,updatedAt:new Date().toISOString()}).catch(function(){})},800)}
@@ -1080,7 +1097,7 @@ function all(){
  if(!ready())return;
  var M=FP.meta;$('f-asof').textContent='Stats through week '+M.through+'; projections for weeks '+M.next+'–'+M.last+'.';
  if(M.next>M.last)msg('The fantasy regular season is over. Projections return next season.');
- renderMy();renderTeams();renderWith();renderTrade();renderSug();
+ renderMine();renderMy();renderTeams();renderWith();renderTrade();renderSug();
 }
 
 /* ---------- wiring ---------- */
@@ -1088,10 +1105,34 @@ function all(){
 loadF();$('f-sc').value=F.sc;$('f-sz').value=String(F.sz);
 $('f-sc').addEventListener('change',function(){F.sc=this.value;rescore();saveF();all()});
 $('f-sz').addEventListener('change',function(){F.sz=+this.value;rescore();saveF();all()});
-$('f-imp').addEventListener('click',function(){var ids=matchText($('f-paste').value);if(!ids.length){msg('No players from the verified pool were found in that paste. Try adding them one at a time.');return}
+var BM='javascript:'+encodeURIComponent("(async()=>{const u=new URL(location.href),lg=u.searchParams.get('leagueId');if(!/(^|\\.)espn\\.com$/.test(location.hostname)||!lg){alert('Open your ESPN fantasy football league first (any league page), then tap this bookmark again.');return}const d=new Date(),yr=u.searchParams.get('seasonId')||(d.getMonth()<7?d.getFullYear()-1:d.getFullYear());const q='/apis/v3/games/ffl/seasons/'+yr+'/segments/0/leagues/'+lg+'?view=mTeam&view=mRoster&view=mSettings';let j=null;for(const h of['https://lm-api-reads.fantasy.espn.com','https://fantasy.espn.com']){try{const r=await fetch(h+q,{credentials:'include'});if(r.ok){j=await r.json();break}}catch(e){}}if(!j||!j.teams){alert('ESPN did not return this league. Make sure you are signed in to ESPN and on your league page, then try again.');return}const POS={1:'QB',2:'RB',3:'WR',4:'TE'};const sw=(document.cookie.match(/(?:^|; )SWID=([^;]+)/)||[])[1],swid=sw?decodeURIComponent(sw):'',tid=u.searchParams.get('teamId');const nm=t=>t.name||((t.location||'')+' '+(t.nickname||'')).trim()||('Team '+t.id);const it=((j.settings||{}).scoringSettings||{}).scoringItems||[],rc=it.find(i=>i.statId===53),rp=rc?rc.points:0;const teams=j.teams.map(t=>({n:nm(t),me:(tid?String(t.id)===tid:!!swid&&(t.owners||[]).indexOf(swid)>=0)?1:0,p:((t.roster||{}).entries||[]).map(e=>{const p=(e.playerPoolEntry||{}).player||{};return POS[p.defaultPositionId]?[p.fullName,POS[p.defaultPositionId]]:null}).filter(Boolean)}));const code='NMLv1'+JSON.stringify({lg:(j.settings||{}).name||'',sc:rp>=1?'ppr':rp>=0.5?'half':'std',teams});const o=document.createElement('div');o.setAttribute('style','position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;font:16px system-ui,sans-serif');o.innerHTML='<div style=\"background:#fff;color:#1b1b1b;border-radius:14px;max-width:440px;width:100%;padding:20px;box-sizing:border-box\"><b style=\"font-size:18px\">League ready for Fantasy Trade Lab</b><p style=\"margin:8px 0 12px;color:#555;font-size:14px\"></p><textarea readonly style=\"width:100%;height:70px;font:12px monospace;box-sizing:border-box\"></textarea><div style=\"display:flex;gap:8px;justify-content:flex-end;margin-top:12px\"><button data-x style=\"font:inherit;padding:8px 14px;border-radius:8px;border:1px solid #999;background:#fff\">Close</button><button data-c style=\"font:inherit;padding:8px 14px;border-radius:8px;border:0;background:#0B1F3A;color:#fff\">Copy code</button></div></div>';o.querySelector('p').textContent=teams.length+' teams found'+(teams.some(t=>t.me)?' (yours is marked)':'')+'. Copy the code, go back to the Fantasy page and paste it in the import box.';const ta=o.querySelector('textarea');ta.value=code;document.body.appendChild(o);o.querySelector('[data-x]').onclick=()=>o.remove();o.querySelector('[data-c]').onclick=async e=>{let ok=false;try{await navigator.clipboard.writeText(code);ok=true}catch(_){ta.focus();ta.select();try{ok=document.execCommand('copy')}catch(__){}}e.target.textContent=ok?'Copied \u2713':'Select the text and copy'};})();");
+$('f-bm').href=BM;$('f-bm').addEventListener('click',function(e){e.preventDefault();msg('Drag the button to your bookmarks bar, then click it while you\'re on your ESPN league page.')});
+$('f-bmc').addEventListener('click',function(){var m=$('f-bmm');function done(ok){m.textContent=ok?'Copied. Paste it as the bookmark\'s address.':'Couldn\'t copy automatically.'}
+ if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(BM).then(function(){done(true)},function(){done(false)});else done(false)});
+function idFor(name,pos){var id=pos+':'+nname(name);if(P[id])return id;var m=matchText(name);return m.length?m[0]:null}
+function splitLeague(){var L=F.lg;if(!L)return;var mine=L.mine;
+ F.my=(L.teams[mine]||{r:[]}).r.slice();F.tms=L.teams.filter(function(t,i){return i!==mine}).map(function(t){return {n:t.n,r:t.r.slice()}});
+ F.give=F.give.filter(function(id){return F.my.indexOf(id)>=0});F.get=[];F.with=-1;F.ed=-1}
+function importLeague(txt){
+ var i=txt.indexOf('NMLv1');if(i<0)return false;var d;
+ try{d=JSON.parse(txt.slice(i+5).trim())}catch(e){msg('That league code is incomplete. Copy it again with the Copy code button.');return true}
+ if(!d||!Array.isArray(d.teams)||!d.teams.length){msg('That league code has no teams in it.');return true}
+ var miss=0,teams=d.teams.slice(0,20).map(function(t){var r=[];(t.p||[]).forEach(function(x){var id=idFor(String(x[0]),String(x[1]));if(id&&r.indexOf(id)<0)r.push(id);else if(!id)miss++});return {n:String(t.n||'Team').slice(0,40),r:r,me:!!t.me}});
+ var mine=-1;teams.forEach(function(t,k){if(t.me&&mine<0)mine=k});
+ F.lg={name:String(d.lg||'').slice(0,60),mine:mine<0?0:mine,teams:teams.map(function(t){return {n:t.n,r:t.r}}),known:mine>=0};
+ if(/^(ppr|half|std)$/.test(d.sc))F.sc=d.sc;
+ var n=teams.length,sizes=[8,10,12,14,16];F.sz=sizes.reduce(function(a,b){return Math.abs(b-n)<Math.abs(a-n)?b:a});
+ $('f-sc').value=F.sc;$('f-sz').value=String(F.sz);rescore();splitLeague();
+ msg('Imported '+(F.lg.name||'your league')+': '+n+' teams, '+({ppr:'PPR',half:'half PPR',std:'standard'})[F.sc]+' scoring.'+(F.lg.known?'':' Pick your team below.')+(miss?' '+miss+(miss===1?' player':' players')+' without enough verified games '+(miss===1?'was':'were')+' left out.':'')+' Kickers and defenses aren\'t scored here.');
+ $('f-paste').value='';saveF();all();return true}
+function renderMine(){var el=$('f-mine'),L=F.lg;if(!L||!L.teams){el.innerHTML='';return}
+ el.innerHTML='<label class="sm" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px">'+(L.known?'Your team in '+esc(L.name||'this league')+':':'<b style="color:#E8601C;font-weight:600">Which team is yours?</b>')+' <select id="f-mine-s" class="fsel">'+L.teams.map(function(t,i){return '<option value="'+i+'"'+(i===L.mine?' selected':'')+'>'+esc(t.n)+'</option>'}).join('')+'</select></label>';
+ $('f-mine-s').addEventListener('change',function(){L.mine=+this.value;L.known=true;splitLeague();saveF();all()})}
+$('f-paste').addEventListener('paste',function(){var el=this;setTimeout(function(){if(el.value.indexOf('NMLv1')>=0)importLeague(el.value);else if(matchText(el.value).length)$('f-imp').click()},0)});
+$('f-imp').addEventListener('click',function(){if(importLeague($('f-paste').value))return;var ids=matchText($('f-paste').value);if(!ids.length){msg('No players from the verified pool were found in that paste. Try adding them one at a time.');return}
  var n=0;ids.forEach(function(id){if(F.my.indexOf(id)<0){F.my.push(id);n++}F.tms.forEach(function(t){var i=t.r.indexOf(id);if(i>=0)t.r.splice(i,1)})});
  $('f-paste').value='';msg('Imported '+n+' players. Kickers and defenses aren\'t scored here, so they\'re skipped.');saveF();all()});
-$('f-clr').addEventListener('click',function(){F.my=[];F.give=[];saveF();all()});
+$('f-clr').addEventListener('click',function(){F.my=[];F.give=[];F.lg=null;saveF();all()});
 $('f-my').addEventListener('click',function(e){var b=e.target.closest('[data-rm]');if(!b)return;var id=b.dataset.rm;F.my=F.my.filter(function(x){return x!==id});F.give=F.give.filter(function(x){return x!==id});saveF();all()});
 $('f-tms').addEventListener('click',function(e){var b=e.target.closest('[data-tm]');if(!b)return;if(b.dataset.tm==='new'){F.tms.push({n:'Team '+(F.tms.length+2),r:[]});F.ed=F.tms.length-1;saveF()}else F.ed=F.ed===+b.dataset.tm?-1:+b.dataset.tm;renderTeams();renderWith();if(F.ed>=0&&$('tm-n'))$('tm-n').focus()});
 $('f-tm-ed').addEventListener('click',function(e){var b=e.target.closest('[data-trm]');if(!b)return;var t=F.tms[F.ed];t.r=t.r.filter(function(x){return x!==b.dataset.trm});saveF();all()});

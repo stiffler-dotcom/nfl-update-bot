@@ -65,7 +65,19 @@ site's shared database:
 The Fantasy page is not a league of its own: it's a trade analyzer for ESPN
 leagues. Visitors paste their ESPN roster (and, optionally, other teams'
 rosters), pick their scoring (PPR, half PPR or standard) and league size, then
-build a mock trade. The page shows:
+build a mock trade.
+
+Importing: the page offers an "Import ESPN league" bookmark (source in
+`site/espn_import.js`, embedded minified in the page). Clicked on any page of
+an ESPN fantasy league while signed in to ESPN, it reads the league from ESPN's
+league API with the visitor's own ESPN sign-in and shows one code to copy. Pasting
+that code into the Fantasy page fills in the visitor's roster (matched by the
+team page they were on, or their ESPN sign-in), every other team, the scoring
+and the league size; a picker lets them change which team is theirs. The site
+itself never contacts ESPN. Pasting a roster copied from an ESPN page still
+works: player names are matched against the verified player pool.
+
+The page shows:
 
 * **Fairness:** each side's rest-of-season points over a replacement player,
   with extra pieces in a 2-for-1 counting less, and a verdict.
