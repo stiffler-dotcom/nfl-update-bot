@@ -17,7 +17,7 @@ button:disabled{opacity:.4;cursor:default}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .ubar{position:sticky;top:0;z-index:5;background:#0B1F3A;color:#fff;overflow:hidden;white-space:nowrap;border-bottom:3px solid #E8601C}
 .utrack{display:inline-block;padding:10px 0;animation:uscroll 60s linear infinite}
-.ubar:hover .utrack,.ubar:focus-within .utrack{animation-play-state:paused}
+.ubar:hover .utrack{animation-play-state:paused}
 @keyframes uscroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 .ui{margin:0 22px;font-size:14px}.ui b{font-size:11px;font-weight:600;letter-spacing:.04em;padding:2px 6px;border-radius:3px;margin-right:6px;background:#36435c}
 .ui i{font-style:normal;font-size:11px;color:#a9b6cc;margin-left:8px}
@@ -932,12 +932,24 @@ function render(){
 function write(p,ok){S.busy=true;return p.then(function(){S.busy=false;render();msg(ok)}).catch(function(e){S.busy=false;render();msg('Not saved: '+(e&&e.message||e));throw e})}
 
 /* ---------- update bar and rankings ---------- */
+var BAR_MIX=['score','missing','injury','ranking','upcoming'],BAR_LAST='';
+function mixItems(items){
+ // Round-robin by type (score, missing, questionable, ranking, upcoming) so the bar alternates.
+ var q={},extra=[];items.forEach(function(it){var t=BAR_MIX.indexOf(it.type)>=0?it.type:'other';(q[t]=q[t]||[]).push(it)});
+ var kinds=BAR_MIX.concat(['other']).filter(function(t){return q[t]}),out=[];
+ while(kinds.some(function(t){return q[t].length})){kinds.forEach(function(t){if(q[t].length)out.push(q[t].shift())})}
+ return out;
+}
 function renderBar(d){
- var bar=$('ubar');if(!d||!d.items||!d.items.length){bar.style.display='none';return}
- var chips=d.items.map(function(it){return '<span class="ui ui-'+esc(it.type)+'"><b>'+esc(String(it.type).toUpperCase())+'</b> '+esc(it.text)+'<i>✔ '+esc((it.verified_by||[]).join(' + '))+'</i></span>'}).join('');
- $('utrack').innerHTML=chips+'<span aria-hidden="true">'+chips+'</span>';
- $('utrack').style.animationDuration=Math.max(30,9*d.items.length)+'s';
- bar.style.display='block';
+ var bar=$('ubar');if(!d||!d.items||!d.items.length){bar.style.display='none';BAR_LAST='';return}
+ var label={injury:'QUESTIONABLE',missing:'OUT',score:'SCORE',ranking:'RANKING',upcoming:'NEXT GAME'};
+ var chips=mixItems(d.items).map(function(it){var txt=String(it.text||'');if(it.type==='injury')txt=txt.replace(/^(QUESTIONABLE|DOUBTFUL):\s*/,function(m,s){return s==='DOUBTFUL'?'Doubtful: ':''});if(it.type==='missing')txt=txt.replace(/^WILL MISS\s*/,'Will miss ');
+  return '<span class="ui ui-'+esc(it.type)+'"><b>'+esc(label[it.type]||String(it.type).toUpperCase())+'</b> '+esc(txt)+'<i>✔ '+esc((it.verified_by||[]).join(' + '))+'</i></span>'}).join('');
+ if(chips===BAR_LAST)return;            // same content: keep scrolling without a restart
+ BAR_LAST=chips;bar.style.display='block';
+ var tr=$('utrack');tr.innerHTML=chips+'<span aria-hidden="true">'+chips+'</span>';
+ // Constant speed (about 70 px a second) whatever the number of items.
+ requestAnimationFrame(function(){tr.style.animationDuration=Math.max(20,tr.scrollWidth/2/70)+'s'});
 }
 function move(r,p){return !p?'new':p>r?'▲'+(p-r):p<r?'▼'+(r-p):'–'}
 var RK={d:null,tab:'DIV'};

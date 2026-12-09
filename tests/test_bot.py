@@ -256,3 +256,12 @@ class SyncInputs(unittest.TestCase):
             self.assertEqual(site_sync.to_ops(same, ex), [])
             changed = {"weeks/w14": {"week": 14, "status": "live", "points": {"CHI:x y": 5.0}, "updatedAt": "b"}}
             self.assertEqual(site_sync.to_ops(changed, ex)[0]["ifVersion"], 3)
+
+
+class TickerMix(unittest.TestCase):
+    def test_types_alternate(self):
+        items = ([{"type": "missing", "text": f"m{i}"} for i in range(3)]
+                 + [{"type": "injury", "text": f"q{i}"} for i in range(2)]
+                 + [{"type": "ranking", "text": "r0"}, {"type": "score", "text": "s0"}])
+        self.assertEqual([i["type"] for i in ticker.mix(items)],
+                         ["score", "missing", "injury", "ranking", "missing", "injury", "missing"])

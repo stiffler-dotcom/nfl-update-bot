@@ -13,7 +13,6 @@ from .storage import Store
 from .teams import TEAMS
 
 ET = ZoneInfo("America/New_York")
-ORDER = {"score": 0, "missing": 1, "injury": 2, "upcoming": 3, "ranking": 4}
 
 
 def _dt(iso: str) -> datetime:
@@ -96,8 +95,21 @@ def build_items(store: Store, cfg: Config, season: int, now: datetime | None = N
             items.append({"type": "ranking", "verified_by": ["computed from verified stats"], "verified_at": "",
                           "text": f"TOP PLAYER #{r['rank']} (Wk {pwk}): {r['player']} ({r['position']}) "
                                   f"{r['points']:.1f} pts"})
-    items.sort(key=lambda x: ORDER[x["type"]])
-    return items
+    return mix(items)
+
+
+MIX_ORDER = ("score", "missing", "injury", "ranking", "upcoming")
+
+
+def mix(items: list[dict]) -> list[dict]:
+    """Alternate item types (score, missing, questionable, ranking, upcoming, repeat)."""
+    queues = {t: [i for i in items if i["type"] == t] for t in MIX_ORDER}
+    out = []
+    while any(queues.values()):
+        for t in MIX_ORDER:
+            if queues[t]:
+                out.append(queues[t].pop(0))
+    return out
 
 
 def write_outputs(store: Store, cfg: Config, season: int, now: datetime | None = None,
