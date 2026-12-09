@@ -51,23 +51,38 @@ site's shared database:
 |---|---|
 | `ticker/{TEAM}` | update bar items about one team, each with the sources that confirmed it |
 | `site/rk-NFC`, `site/rk-AFC` | player rankings for each conference (per team and per division) |
-| `prefs/{uid}` | a visitor's favorite team (written by the page) |
+| `prefs/{uid}` | a visitor's favorite team and saved trade-analyzer setup (written by the page) |
+| `adreq/{uid}` | a visitor's ad-space request: business, contact name, email, optional phone (written by the page; only the owner can read them all) |
+| `site/fp-QB`, `site/fp-RB`, `site/fp-WR`, `site/fp-TE` | the Fantasy Trade Lab player pool: each player's verified half-PPR points and catches for every week, and his confirmed injury status |
+| `site/fp-meta` | rest-of-season schedule (weeks through 17) and each defense's points allowed to every position, as a matchup factor from 0.8 to 1.2 |
 | `site/rankings` | team power rankings; per ranked division: standings, rank history and player rankings (`divisions`, `history`, `players`) |
 | `site/ad`, `site/adfoot` | top and bottom ad bands, edited on the page by the owner (headline, line, https link, button, on/off) |
 | `site/state` | current fantasy week and when its lineups lock (first kickoff) |
 | `weeks/w<N>` | verified fantasy points for every player that week |
 
-Fantasy points lock as soon as a player's game is final and both sources agree
-on his stat line, and written points are never changed. When every game of the
-week is final and verified, the week is marked final and added to the running
-total, and the weekly counter restarts at zero. A stat line the sources still
-disagree on gets until 40 hours after the last kickoff to match; then the week
-locks without it.
+### Fantasy Trade Lab
 
-League data (`league/config`, `teams/<id>`, `picks/p###`) is written by the site
-itself: members join, the commissioner (the page owner) starts a snake draft,
-rosters stay with each team all season, and lineups lock at the week's first
-kickoff and carry over until changed.
+The Fantasy page is not a league of its own: it's a trade analyzer for ESPN
+leagues. Visitors paste their ESPN roster (and, optionally, other teams'
+rosters), pick their scoring (PPR, half PPR or standard) and league size, then
+build a mock trade. The page shows:
+
+* **Fairness:** each side's rest-of-season points over a replacement player,
+  with extra pieces in a 2-for-1 counting less, and a verdict.
+* **Lineup change:** how the trade changes each team's best weekly lineup
+  (QB, 2 RB, 2 WR, TE, FLEX) through week 17.
+* **Better options:** players at the same trade value who help more, and fair
+  1-for-1 deals with every added team, those that help both lineups first.
+
+Projections: half last-four-games average plus half season average, scaled by
+each remaining opponent's matchup factor, with byes and confirmed injury
+statuses applied. Only stat lines confirmed by two sources are used. A late
+season game whose two sources agree on the matchup but not yet on the kickoff
+time (flex scheduling) still counts for the schedule.
+
+`site/state`, `weeks/w<N>`, `league/config`, `teams/<id>` and `picks/p###` are
+from the earlier league version of the page; the bot still keeps `site/state`
+and `weeks/w<N>` up to date, but the page no longer reads them.
 
 ### Sync procedure (what the scheduled job does)
 

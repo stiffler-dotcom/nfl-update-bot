@@ -275,6 +275,24 @@ class SiteSync(unittest.TestCase):
             ops = site_sync.to_ops(docs2, existing)
             self.assertEqual([o.get("ifVersion") for o in ops if o["path"] == "weeks/w14"], [2])
 
+    def test_fantasy_pool(self):
+        from nfl_bot import site_sync
+        with tempfile.TemporaryDirectory() as tmp:
+            docs = site_sync.build_docs(self.make_bot(tmp), {}, demo.DEMO_NOW)
+            meta = docs["site/fp-meta"]
+            self.assertEqual(meta["next"], 14)
+            self.assertEqual(meta["through"], 13)
+            for t, fs in meta["def"].items():
+                self.assertTrue(all(0.8 <= f <= 1.2 for f in fs.values()), t)
+            rows = docs["site/fp-WR"]["players"] + docs["site/fp-RB"]["players"]
+            self.assertTrue(rows)
+            for name, team, status, weeks in rows:
+                self.assertEqual(len(weeks), 13)
+                if name == "Tyler Shaw":
+                    self.assertIsNone(weeks[12])             # held (unverified) week-13 line not used
+            # A catch is stored with its count so the page can rescore to PPR/standard.
+            self.assertTrue(any(isinstance(w, list) for _, _, _, ws in rows for w in ws))
+
     def test_key_matches_site(self):
         from nfl_bot.site_sync import player_key
         self.assertEqual(player_key("JAX", "Kyle Pitts Sr."), "JAX:kyle pitts")

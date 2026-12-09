@@ -21,7 +21,7 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 
-from . import rankings, ticker
+from . import fantasy_pool, rankings, ticker
 from .models import FINAL, POSTPONED, norm_name
 from .teams import DIVISIONS, TEAMS, conference, div_scope
 from .verify import verify_stats
@@ -74,7 +74,8 @@ def build_docs(bot, existing: dict, now: datetime | None = None) -> dict[str, di
     season, week = bot.current_week()
 
     bot.weekly(season)                                   # season games, rankings
-    bot.refresh_games(season, [week, week + 1])
+    # This week, next week, and the rest of the fantasy season (trade analyzer schedule).
+    bot.refresh_games(season, range(week, max(week + 1, fantasy_pool.LAST_FANTASY_WEEK) + 1))
     bot.refresh_injuries()
 
     docs: dict[str, dict] = {}
@@ -165,6 +166,9 @@ def build_docs(bot, existing: dict, now: datetime | None = None) -> dict[str, di
                              "history": history, "updatedAt": stamp}
     for conf, rows in players.items():
         docs[f"site/rk-{conf}"] = {"conf": conf, "playerWeek": pwk, "players": rows, "updatedAt": stamp}
+
+    # ---- fantasy trade analyzer player pool ---------------------------------
+    docs.update(fantasy_pool.build_docs(store, season, fantasy_week, stamp))
     return docs
 
 
