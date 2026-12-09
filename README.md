@@ -120,6 +120,13 @@ The Playoffs page shows the official bracket and a bracket challenge.
   19 Wild Card, 20 Divisional, 21 Conference, 23 Super Bowl, from ESPN and
   TheSportsDB) fill in as they finish. After the Wild Card round the #1 seed
   plays the lowest seed left.
+* **Update bar:** on the Playoffs tab the scrolling bar shows only the
+  playoff race: projected Wild Card matchups, #1 seeds, confirmed clinches and
+  eliminations, seed changes since last week (the playoffs doc keeps the
+  previous week's seeds in `prev`), the first teams out, and in January every
+  playoff game's kickoff, live score and result. Between those it shows
+  verified updates (scores, injuries, next games) for teams in the field
+  only, at most three per team. The other tabs keep the league-wide bar.
 * **Bracket challenge:** visitors fill in up to three brackets, switching
   between them with the arrows at the bottom of the section. Each one picks a
   winner for every game with the same reseeding, plus a Super Bowl

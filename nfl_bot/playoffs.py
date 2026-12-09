@@ -346,9 +346,17 @@ def build_doc(store, season, standings, stamp, existing=None, collections=()):
     br = bracket(games, final_seeds) if final else None
     first = sorted(g["kickoff"] for g in games if g["week"] == 19 and g["kickoff"])
     lock_at = first[0] if first and final else None
+    # Last week's seeds, so the page can say who moved. Kept until another week finishes.
+    before = ((existing or {}).get("site/playoffs") or {}).get("data") or {}
+    prev = before.get("prev")
+    if before.get("season") == season and before.get("through") is not None and before["through"] < through:
+        prev = {"through": before["through"],
+                **{c: [x.get("t") for x in ((before.get("conf") or {}).get(c) or {}).get("seeds", [])] for c in CONFS}}
+    if prev and prev.get("through", 0) >= through:
+        prev = None
     doc = {"season": season, "through": through, "final": final, "conf": conf_doc,
            "br": br, "champ": (br or {}).get("sb", {}).get("w"), "lockAt": lock_at,
-           "updatedAt": stamp}
+           "prev": prev, "updatedAt": stamp}
     docs = {"site/playoffs": doc}
 
     # Bracket challenge: once the first Wild Card game kicks off, keep a copy of every

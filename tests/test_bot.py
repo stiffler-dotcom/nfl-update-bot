@@ -458,3 +458,18 @@ class Playoffs(unittest.TestCase):
         empty = {"AFC": {"wc": [None] * 3, "div": [], "conf": None}, "NFC": {"wc": [None] * 3, "div": [], "conf": None}, "sb": None}
         self.assertTrue(playoffs._has_picks(pk))
         self.assertFalse(playoffs._has_picks(empty))
+
+    def test_previous_week_seeds_kept(self):
+        from nfl_bot import playoffs
+        store = Store(":memory:")
+        standings = {t: {"w": 0, "l": 0, "t": 0, "seed": None, "clincher": ""}
+                     for ts in playoffs.DIVISIONS.values() for t in ts}
+        R = playoffs.Records([])
+        for conf in playoffs.CONFS:
+            for i, t in enumerate(playoffs.seed_order(R, conf)):
+                standings[t]["seed"] = i + 1
+        old = {"season": 2026, "through": -1, "conf": {"AFC": {"seeds": [{"t": "BUF"}]}, "NFC": {"seeds": []}}}
+        doc = playoffs.build_doc(store, 2026, standings, "x", {"site/playoffs": {"data": old}})["site/playoffs"]
+        self.assertEqual(doc["prev"], {"through": -1, "AFC": ["BUF"], "NFC": []})
+        again = playoffs.build_doc(store, 2026, standings, "y", {"site/playoffs": {"data": doc}})["site/playoffs"]
+        self.assertEqual(again["prev"], doc["prev"])      # same week: the comparison stays

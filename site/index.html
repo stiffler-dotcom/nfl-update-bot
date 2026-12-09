@@ -25,7 +25,7 @@ button:disabled{opacity:.4;cursor:default}
 .ui{margin:0 22px;font-size:14px}.ui b{font-size:11px;font-weight:600;letter-spacing:.04em;padding:2px 6px;border-radius:3px;margin-right:6px;background:#36435c}
 .ui i{font-style:normal;font-size:11px;color:rgba(255,255,255,.68);margin-left:8px}
 .ui-fav::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--bar-ac,#E8601C);box-shadow:0 0 0 1.5px #fff;margin-right:8px;vertical-align:1px}
-.ui-score b{background:#1e7d3a}.ui-missing b{background:#b3261e}.ui-injury b{background:#b85c00}.ui-upcoming b{background:#1a5fc4}.ui-ranking b{background:#E8601C}
+.ui-score b{background:#1e7d3a}.ui-missing b{background:#b3261e}.ui-injury b{background:#b85c00}.ui-upcoming b{background:#1a5fc4}.ui-ranking b{background:#E8601C}.ui-clinch b{background:#2E7D32}.ui-seed b{background:#0B1F3A;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}.ui-move b{background:#6a3fb5}.ui-out b{background:#5f5f5f}.ui-playoff b{background:#E8601C}
 /* Ad band: pinned under the update bar while the title is on screen, then leaves with the title's bottom edge. */
 .hero{position:relative}
 .adband{position:sticky;top:var(--ubar-h,0px);z-index:4;background:light-dark(#EEE8DD,#24211C);border-bottom:1px solid var(--border-strong)}
@@ -1278,7 +1278,54 @@ function mixItems(items){
 }
 // Favorite team's items fill every other slot; the rest of the league rotates
 // team by team (best power rank first) and alternates item types.
+var VIEW='r';
+// Playoffs tab: only the playoff race and the teams in the field.
+var RNAME={wc:'WILD CARD',div:'DIVISIONAL',conf:'CHAMPIONSHIP',sb:'SUPER BOWL'};
+function poBarItems(){
+ var d=PO.doc;if(!d||!d.conf)return [];
+ var STAND=['ESPN standings','verified results'],GAMES=['ESPN','TheSportsDB'],pl=[],field=[];
+ var nm=function(t){return t+' '+(T[tk(t)]?T[tk(t)].n:'')};
+ if(d.champ)pl.push({type:'playoff',text:'SUPER BOWL CHAMPIONS: '+nm(d.champ),verified_by:GAMES});
+ CONFS.forEach(function(c){((d.conf[c]||{}).seeds||[]).forEach(function(x){if(x.t)field.push(x.t)})});
+ if(d.br){
+  var out=results().out;
+  var game=function(m,rd,c){if(!m.h||!m.a)return;var lbl=(rd==='conf'?c+' ':'')+RNAME[rd];
+   if(m.st==='final')pl.push({type:'score',text:lbl+' FINAL: '+m.h+' '+m.hp+' – '+m.a+' '+m.ap+(m.w?' · '+m.w+(rd==='sb'?' win the Super Bowl':' advance'+(/s$/.test(T[tk(m.w)]?T[tk(m.w)].n:'')?'':'s')):''),verified_by:GAMES});
+   else if(m.st==='in_progress')pl.push({type:'score',text:lbl+' LIVE: '+m.h+' '+(m.hp==null?0:m.hp)+' – '+m.a+' '+(m.ap==null?0:m.ap),verified_by:GAMES});
+   else pl.push({type:'upcoming',text:lbl+': '+(rd==='sb'?m.h+' vs '+m.a:'#'+m.as+' '+m.a+' at #'+m.hs+' '+m.h)+(m.k?' — '+fmtET(m.k):''),verified_by:GAMES})};
+  game(d.br.sb,'sb');
+  CONFS.forEach(function(c){var b=d.br[c];game(b.conf,'conf',c);b.div.forEach(function(m){game(m,'div',c)});b.wc.forEach(function(m){game(m,'wc',c)})});
+  field=field.filter(function(t){return !out[t]});
+ }else{
+  CONFS.forEach(function(c){var sd=(d.conf[c]||{}).seeds||[];
+   sd.forEach(function(x){if(!x.t)return;var st={'1':'clinched the #1 seed and a first-round bye',y:'clinched the division',x:'clinched a playoff spot'}[x.st];
+    if(st)pl.push({type:'clinch',text:nm(x.t)+' ('+x.rec+') '+st,verified_by:STAND})});
+   var g=function(a,b){var A=sd[a-1],B=sd[b-1];if(A&&B&&A.t&&B.t)pl.push({type:'upcoming',text:c+' WILD CARD (if the season ended today): #'+b+' '+B.t+' at #'+a+' '+A.t,verified_by:STAND})};
+   g(2,7);g(3,6);g(4,5);
+   if(sd[0]&&sd[0].t)pl.push({type:'seed',text:c+' #1 SEED: '+nm(sd[0].t)+' ('+sd[0].rec+') holds the only first-round bye',verified_by:STAND});
+   var pv=d.prev&&d.prev[c];
+   if(pv)sd.forEach(function(x){if(!x.t)return;var was=pv.indexOf(x.t)+1;
+    if(!was)pl.push({type:'move',text:nm(x.t)+' moved into the '+c+' field at #'+x.s,verified_by:STAND});
+    else if(was!==x.s)pl.push({type:'move',text:nm(x.t)+(was>x.s?' moved up':' slipped')+' to '+c+' #'+x.s+' (was #'+was+')',verified_by:STAND})});
+   if(pv)pv.forEach(function(t,i){if(t&&field.indexOf(t)<0)pl.push({type:'move',text:nm(t)+' dropped out of the '+c+' field (was #'+(i+1)+')',verified_by:STAND})});
+   var hunt=(d.conf[c]||{}).hunt||[],e=hunt.filter(function(x){return x.st==='e'}).map(function(x){return x.t});
+   if(e.length)pl.push({type:'out',text:c+': '+e.join(', ')+' eliminated from playoff contention',verified_by:STAND});
+   var close=hunt.filter(function(x){return x.st!=='e'}).slice(0,2).map(function(x){return x.t+' '+x.rec});
+   if(close.length)pl.push({type:'seed',text:c+' FIRST TEAMS OUT: '+close.join(', '),verified_by:STAND})});
+ }
+ // Team updates, only for teams in (or still alive in) the field.
+ var keep={score:1,missing:1,injury:1,upcoming:1},seen={},fav=FAV.team,F=[],O=[];
+ pl.forEach(function(i){seen[i.text]=1});
+ var qs=field.map(function(t){return (TK[t]||[]).filter(function(i){return keep[i.type]&&!seen[i.text]&&(seen[i.text]=1)}).slice(0,3).map(function(i){return {it:i,t:t}})});
+ while(qs.some(function(q){return q.length})){qs.forEach(function(q){if(q.length)O.push(q.shift())})}
+ O=mixItems(O.map(function(x){return Object.assign({},x.it,{_t:x.t})}));
+ O=O.slice(0,Math.max(pl.length+4,12));          // playoff news stays at least every other item
+ var out2=[],n=Math.max(pl.length,O.length);
+ for(var j=0;j<n;j++){if(pl[j])out2.push(pl[j]);if(O[j])out2.push(fav&&O[j]._t===fav?{it:O[j],fav:1}:O[j])}
+ return out2;
+}
 function barItems(){
+ if(VIEW==='p')return poBarItems();
  var fav=FAV.team,F=fav&&TK[fav]?TK[fav].slice():[],seen={};
  F.forEach(function(i){seen[i.text]=1});
  var order=(RK.d&&RK.d.teams?RK.d.teams.map(function(r){return r.team}):[]);
@@ -1294,7 +1341,8 @@ function barItems(){
 function renderBar(){
  var bar=$('ubar'),items=barItems();
  if(!items.length){bar.style.display='none';BAR_LAST='';return}
- var label={injury:'QUESTIONABLE',missing:'OUT',score:'SCORE',ranking:'RANKING',upcoming:'NEXT GAME'};
+ var label={injury:'QUESTIONABLE',missing:'OUT',score:'SCORE',ranking:'RANKING',upcoming:'NEXT GAME',clinch:'CLINCHED',seed:'PLAYOFF RACE',move:'SEED CHANGE',out:'ELIMINATED',playoff:'PLAYOFFS'};
+ if(VIEW==='p')label.upcoming='MATCHUP';
  var chips=items.map(function(e){var it=e.it||e,txt=String(it.text||'');if(it.type==='injury')txt=txt.replace(/^(QUESTIONABLE|DOUBTFUL):\s*/,function(m,s){return s==='DOUBTFUL'?'Doubtful: ':''});if(it.type==='missing')txt=txt.replace(/^WILL MISS\s*/,'Will miss ');
   return '<span class="ui ui-'+esc(it.type)+(e.fav?' ui-fav':'')+'"><b>'+esc(label[it.type]||String(it.type).toUpperCase())+'</b> '+esc(txt)+'<i>✔ '+esc((it.verified_by||[]).join(' + '))+'</i></span>'}).join('');
  if(chips===BAR_LAST)return;            // same content: keep scrolling without a restart
@@ -1593,7 +1641,7 @@ function renderLB(){var el=$('lb');if(!el||!PO.doc)return;var locked=isLocked(),
  $('lb-st').textContent=rows.length+' bracket'+(rows.length===1?'':'s')+(started?'':' · scoring starts with the Wild Card round');
  var need=rows.map(function(r){return r.id}).filter(function(id,i,a){return a.indexOf(id)===i&&id!==S.me&&!(id in PO.names)});
  if(need.length&&S.user&&S.user.profiles)S.user.profiles(need).then(function(ps){need.forEach(function(id){PO.names[id]=(ps&&ps[id]&&ps[id].name)||'Someone'});renderLB()}).catch(function(){need.forEach(function(id){PO.names[id]='Someone'})})}
-function renderPO(){renderOfficial();renderPicks();renderLB()}
+function renderPO(){renderOfficial();renderPicks();renderLB();if(VIEW==='p')renderBar()}
 try{var lb=JSON.parse(localStorage.getItem('nml-brk')||'null');if(lb)setBKS(listOf(lb),lb.cur)}catch(e){}
 $('pk-prev').addEventListener('click',function(){goBK(BKS.cur-1)});
 $('pk-next').addEventListener('click',function(){goBK(BKS.cur+1)});
@@ -1635,6 +1683,7 @@ Promise.all([window.claude?claude.use('db'):null,window.claude?claude.use('user'
 /* ---------- routing ---------- */
 function route(){
  var h=location.hash,v=h==='#fantasy'?'f':h==='#matchups'?'m':h==='#playoffs'?'p':'r';
+ if(v!==VIEW){VIEW=v;renderBar()}
  $('v-match').style.display=v==='m'?'block':'none';
  $('v-fan').style.display=v==='f'?'block':'none';
  $('v-rank').style.display=v==='r'?'block':'none';
