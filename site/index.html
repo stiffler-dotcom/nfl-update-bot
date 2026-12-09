@@ -97,10 +97,10 @@ main{padding-top:4px!important}
  </form>
 </aside>
 <div class="hero-in">
-<div class="navrow"><div style="display:flex;flex-wrap:wrap;gap:8px" role="tablist"><button id="nv-m" role="tab">Matchups</button><button id="nv-f" role="tab">Fantasy</button><button id="nv-r" role="tab">Rankings</button><button id="nv-p" role="tab">Playoffs</button></div>
+<div class="navrow"><div style="display:flex;flex-wrap:wrap;gap:8px" role="tablist"><button id="nv-r" role="tab">Rankings</button><button id="nv-m" role="tab">Matchups</button><button id="nv-f" role="tab">Fantasy</button><button id="nv-p" role="tab">Playoffs</button></div>
 </div>
-<h1 id="pg-t">NFL Matchup Lab</h1>
-<p id="pg-s" class="pg-s">Win probability, projected yards and breakout picks for any two teams, built from each team's last five games.</p>
+<h1 id="pg-t">Power Rankings</h1>
+<p id="pg-s" class="pg-s">Weekly team and player rankings for all 32 teams, NFC and AFC, built only from results two sources confirmed.</p>
 </div>
 </header>
 <div id="adreq" class="modal" hidden>
@@ -1634,7 +1634,7 @@ Promise.all([window.claude?claude.use('db'):null,window.claude?claude.use('user'
 
 /* ---------- routing ---------- */
 function route(){
- var h=location.hash,v=h==='#fantasy'?'f':h==='#rankings'?'r':h==='#playoffs'?'p':'m';
+ var h=location.hash,v=h==='#fantasy'?'f':h==='#matchups'?'m':h==='#playoffs'?'p':'r';
  $('v-match').style.display=v==='m'?'block':'none';
  $('v-fan').style.display=v==='f'?'block':'none';
  $('v-rank').style.display=v==='r'?'block':'none';
