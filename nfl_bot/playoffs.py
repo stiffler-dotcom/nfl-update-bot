@@ -296,6 +296,14 @@ def bracket(games, seeds_by_conf):
     return out
 
 
+def _has_picks(pk) -> bool:
+    if not isinstance(pk, dict):
+        return False
+    return bool(pk.get("sb")) or any(
+        (pk.get(c) or {}).get("conf") or any((pk.get(c) or {}).get("wc") or [])
+        or (pk.get(c) or {}).get("div") for c in CONFS)
+
+
 def build_doc(store, season, standings, stamp, existing=None, collections=()):
     """site/playoffs (and, once picks lock, site/brk-lock). Returns {} without standings."""
     if not standings:
@@ -353,8 +361,13 @@ def build_doc(store, season, standings, stamp, existing=None, collections=()):
         for path, row_ in existing.items():
             if path.startswith("brackets/"):
                 d = row_.get("data") or {}
-                if d.get("season") == season and d.get("picks"):
-                    picks[path.split("/", 1)[1]] = {"picks": d["picks"], "field": d.get("field"),
-                                                    "tb": d.get("tb")}
+                if d.get("season") != season:
+                    continue
+                # Each person keeps up to three brackets ("b"); older records hold one.
+                lst = d.get("b") if isinstance(d.get("b"), list) else [d]
+                for n, b in enumerate(lst[:3], 1):
+                    if isinstance(b, dict) and _has_picks(b.get("picks")):
+                        picks[f'{path.split("/", 1)[1]}:{n}'] = {
+                            "picks": b["picks"], "field": b.get("field"), "tb": b.get("tb")}
         docs["site/brk-lock"] = {"season": season, "at": stamp, "entries": picks}
     return docs

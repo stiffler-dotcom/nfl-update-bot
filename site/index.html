@@ -834,6 +834,12 @@ button.tm:disabled{cursor:default;color:var(--text-primary);opacity:1}
 .po-act{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:10px 0 0}
 .po-act label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-secondary)}
 .po-act input{width:72px}
+.pk-nav{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:14px 0 0;padding:12px 0 0;border-top:0.5px solid var(--border-strong)}
+.pk-arr{width:44px;height:44px;padding:0;font-size:26px;line-height:1;border-radius:22px;flex:none}
+.pk-mid{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:14px;font-weight:600}
+.pk-dots{display:flex;gap:6px}
+.pk-dot{min-width:44px;padding:3px 8px;font-size:12px;font-weight:500;color:var(--text-secondary);border-radius:12px}
+.pk-dot.act{border-color:var(--text-primary);color:var(--text-primary);font-weight:700}
 .lb{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
 .lb th{text-align:left;font-size:12px;font-weight:500;color:var(--text-secondary);padding:4px 6px;border-bottom:0.5px solid var(--border-strong)}
 .lb td{padding:6px;border-bottom:0.5px solid var(--border-strong)}.lb .n{text-align:right}
@@ -847,14 +853,19 @@ button.tm:disabled{cursor:default;color:var(--text-primary);opacity:1}
  <div id="po-off"><p class="sm">The bracket appears after the bot's next verified update.</p></div>
 </div>
 <div class="card" style="margin-bottom:12px">
- <div class="po-head"><p class="sec" style="margin:0">Create your own bracket</p><span class="sm" id="pk-score"></span></div>
+ <div class="po-head"><p class="sec" style="margin:0">Create your own bracket <span class="sm" id="pk-which" style="font-weight:400"></span></p><span class="sm" id="pk-score"></span></div>
  <p class="sm" style="margin:0 0 10px" id="pk-sub">Tap the team you think wins each game. Winners move on, and the #1 seed plays the lowest seed left in the Divisional round, just like the real thing.</p>
  <div class="po-note" id="pk-note"></div>
  <div id="pk-br"></div>
  <div class="po-act">
   <label>Super Bowl total points (tiebreaker) <input id="pk-tb" class="fin" type="number" min="0" max="150" inputmode="numeric"></label>
-  <button type="button" id="pk-clr">Clear picks</button>
+  <button type="button" id="pk-clr">Clear this bracket</button>
   <span class="sm" id="pk-m" role="status"></span>
+ </div>
+ <div class="pk-nav" role="group" aria-label="Your brackets">
+  <button type="button" id="pk-prev" class="pk-arr" aria-label="Previous bracket">&#8249;</button>
+  <div class="pk-mid"><span id="pk-lbl">Bracket 1 of 3</span><div id="pk-dots" class="pk-dots"></div></div>
+  <button type="button" id="pk-next" class="pk-arr" aria-label="Next bracket">&#8250;</button>
  </div>
 </div>
 <div class="card">
@@ -1425,12 +1436,21 @@ $('rq-form').addEventListener('submit',function(e){e.preventDefault();var m=$('r
 
 /* ---------- playoffs ---------- */
 var PO={doc:null,lock:null,all:{},mine:null,loaded:false,names:{}};
-var BK={field:null,picks:null,tb:null};          // my bracket being edited
+var NBK=3;                                          // brackets each person can keep
+function blankBK(){return {field:null,picks:emptyPicks(),tb:null}}
+var BKS={cur:0,list:[]},BK=null;                    // BK: the bracket on screen (one of BKS.list)
+function setBKS(list,cur){BKS.list=[];for(var i=0;i<NBK;i++){var b=list&&list[i]||{};BKS.list.push({field:b.field||null,picks:b.picks||emptyPicks(),tb:b.tb==null?null:b.tb})}
+ BKS.cur=Math.max(0,Math.min(NBK-1,cur|0));BK=BKS.list[BKS.cur]}
+// A saved record: {b:[...three brackets], cur}, or the older single bracket {field,picks,tb}.
+function listOf(d){return d&&d.b?d.b:d&&d.picks?[{field:d.field,picks:d.picks,tb:d.tb}]:[]}
+function hasPicks(pk){if(!pk)return false;return !!pk.sb||CONFS.some(function(c){var p=pk[c]||{};return !!p.conf||(p.wc||[]).some(Boolean)||(p.div||[]).length>0})}
+function lockEntry(id,n){var e=PO.lock&&PO.lock.entries||{};return e[id+':'+(n+1)]||(n===0?e[id]:null)||null}
 var CONFS=['AFC','NFC'],RPTS={wc:1,div:2,conf:4,sb:8};
 function teamNm(t){var x=T[tk(t)];return x?x.n:t}
 function teamCol(t){var x=T[tk(t)];return x?x.p:'#888'}
 function mkHtml(st){return st?'<span class="mk m'+esc(st)+'" title="'+({'1':'Clinched #1 seed and bye',y:'Clinched division',x:'Clinched playoff spot',e:'Eliminated'}[st]||'')+'">'+esc(st)+'</span>':''}
 function emptyPicks(){return {AFC:{wc:[null,null,null],div:[],conf:null},NFC:{wc:[null,null,null],div:[],conf:null},sb:null}}
+setBKS([],0);
 // Current field: each conference's seven teams in seed order, or null while the doc is missing.
 function curField(){var d=PO.doc;if(!d||!d.conf)return null;var f={};
  CONFS.forEach(function(c){f[c]=((d.conf[c]||{}).seeds||[]).map(function(x){return x.t||(x.alt||[])[0]||null})});return f}
@@ -1518,12 +1538,12 @@ function myField(){return BK.field||curField()}
 function sameField(a,b){return !!a&&!!b&&CONFS.every(function(c){return JSON.stringify(a[c])===JSON.stringify(b[c])})}
 function renderPicks(){var el=$('pk-br');if(!el)return;var d=PO.doc,cf=curField();
  if(!cf){el.innerHTML='<p class="sm">You can fill in a bracket once the playoff picture loads.</p>';return}
- var locked=isLocked(),entry=locked&&PO.lock&&PO.lock.entries?PO.lock.entries[S.me]:null;
+ var locked=isLocked(),entry=locked?lockEntry(S.me,BKS.cur):null;
  var field=locked&&entry?entry.field||cf:myField(),pk=locked&&entry?entry.picks:BK.picks;
  var r=pickModel(field,pk||emptyPicks());
  el.innerHTML=bracketHtml(r.m,{mode:'pick',locked:locked,res:d&&d.br?results():null});
  var n=$('pk-note'),notes=[];
- if(locked){notes.push(entry?'Picks are locked. ✓ marks a correct pick and ✗ one that is out.':(S.me&&BK.picks?'Picks locked at the first Wild Card kickoff, before this bracket was saved, so it isn\'t scored.':'Picks locked at the first Wild Card kickoff.'))}
+ if(locked){notes.push(entry?'Picks are locked. ✓ marks a correct pick and ✗ one that is out.':(S.me&&hasPicks(BK.picks)?'Picks locked at the first Wild Card kickoff, before this bracket was saved, so it isn\'t scored.':'Picks locked at the first Wild Card kickoff.'))}
  else{
   if(!d.final)notes.push('The field isn\'t final yet: these are today\'s seeds. If it changes before the playoffs, you\'ll be asked to update.');
   if(BK.field&&!sameField(BK.field,cf))notes.push('<button type="button" id="pk-upd" class="pri">Update to the current field</button> The playoff field changed since you saved these picks.');
@@ -1531,14 +1551,21 @@ function renderPicks(){var el=$('pk-br');if(!el)return;var d=PO.doc,cf=curField(
   if(!S.me)notes.push('Sign in to claude.ai to save your bracket and join the standings. Picks are kept on this device for now.')}
  n.innerHTML=notes.join('<br>');
  $('pk-tb').value=locked&&entry?(entry.tb==null?'':entry.tb):(BK.tb==null?'':BK.tb);$('pk-tb').disabled=locked;$('pk-clr').disabled=locked;
+ renderNav();
  var sc=scorePicks(locked&&entry?entry.picks:null);
  $('pk-score').textContent=locked&&entry&&d.br?(sc.pts+' pts · '+sc.max+' possible'):'';
 }
 var bkT=null;
-function saveBK(){try{localStorage.setItem('nml-brk',JSON.stringify(BK))}catch(e){}
+function renderNav(){var locked=isLocked();
+ $('pk-lbl').textContent='Bracket '+(BKS.cur+1)+' of '+NBK;$('pk-which').textContent='· Bracket '+(BKS.cur+1)+' of '+NBK;
+ $('pk-dots').innerHTML=BKS.list.map(function(b,i){var e=locked?lockEntry(S.me,i):null,pk=locked?(e&&e.picks):b.picks,ch=pk&&pk.sb;
+  return '<button type="button" class="pk-dot'+(i===BKS.cur?' act':'')+'" data-bk="'+i+'" aria-label="Bracket '+(i+1)+(ch?', champion '+esc(ch):'')+'"'+(i===BKS.cur?' aria-current="true"':'')+'>'+(ch?esc(ch):(hasPicks(pk)?'…':'—'))+'</button>'}).join('')}
+function goBK(i){BKS.cur=(i+NBK)%NBK;BK=BKS.list[BKS.cur];$('pk-m').textContent='';
+ try{localStorage.setItem('nml-brk',JSON.stringify({b:BKS.list,cur:BKS.cur}))}catch(e){}renderPicks()}
+function saveBK(){try{localStorage.setItem('nml-brk',JSON.stringify({b:BKS.list,cur:BKS.cur}))}catch(e){}
  clearTimeout(bkT);if(!(S.db&&S.me&&PO.doc))return;$('pk-m').textContent='Saving…';
  bkT=setTimeout(function(){if(isLocked()){$('pk-m').textContent='Picks are locked.';return}
-  S.db.doc('brackets/'+S.me).set({season:PO.doc.season,field:BK.field,picks:BK.picks,tb:BK.tb,updatedAt:new Date().toISOString()})
+  S.db.doc('brackets/'+S.me).set({season:PO.doc.season,b:BKS.list,updatedAt:new Date().toISOString()})
    .then(function(){$('pk-m').textContent='Saved'}).catch(function(e){$('pk-m').textContent='Not saved: '+(e&&e.message||e)})},700)}
 function onPick(c,rd,i,t){if(isLocked())return;var cf=curField();if(!cf)return;
  if(!BK.field)BK.field=cf;var pk=JSON.parse(JSON.stringify(BK.picks||emptyPicks()));
@@ -1548,29 +1575,32 @@ function onPick(c,rd,i,t){if(isLocked())return;var cf=curField();if(!cf)return;
  else if(rd==='conf'){pk[c].conf=pk[c].conf===t?null:t}
  BK.picks=pickModel(BK.field,pk).picks;saveBK();renderPicks()}
 function renderLB(){var el=$('lb');if(!el||!PO.doc)return;var locked=isLocked(),season=PO.doc.season,rows=[];
- if(locked&&PO.lock&&PO.lock.season===season){Object.keys(PO.lock.entries||{}).forEach(function(id){var e=PO.lock.entries[id];rows.push({id:id,picks:e.picks,tb:e.tb})})}
- else Object.keys(PO.all).forEach(function(id){var e=PO.all[id];if(e.season===season&&e.picks)rows.push({id:id,picks:e.picks,tb:e.tb})});
+ if(locked&&PO.lock&&PO.lock.season===season){Object.keys(PO.lock.entries||{}).forEach(function(k){var e=PO.lock.entries[k],m=k.match(/^(.*):(\d+)$/);if(hasPicks(e.picks))rows.push({id:m?m[1]:k,n:m?+m[2]:1,picks:e.picks,tb:e.tb})})}
+ else Object.keys(PO.all).forEach(function(id){var e=PO.all[id];if(e.season===season)listOf(e).forEach(function(b,i){if(hasPicks(b.picks))rows.push({id:id,n:i+1,picks:b.picks,tb:b.tb})})});
+ var per={};rows.forEach(function(r){per[r.id]=(per[r.id]||0)+1});
  if(!rows.length){el.innerHTML='<p class="sm" style="margin:0">No brackets yet. Be the first to fill one in.</p>';$('lb-st').textContent='';return}
  var sb=(PO.doc.br||{}).sb||{},total=sb.st==='final'&&sb.hp!=null?sb.hp+sb.ap:null;
  rows.forEach(function(r){var s=scorePicks(r.picks);r.pts=s.pts;r.max=s.max;r.d=total!=null&&r.tb!=null?Math.abs(total-r.tb):999});
  var started=!!(PO.doc.br&&results().done.wc);
  rows.sort(function(a,b){return started?(b.pts-a.pts)||(a.d-b.d)||(b.max-a.max):0});
  var nm=function(id){return id===S.me?'You':(PO.names[id]||'Someone')};
- if(!started)rows.sort(function(a,b){return (a.id===S.me?-1:0)-(b.id===S.me?-1:0)||nm(a.id).localeCompare(nm(b.id))});
+ if(!started)rows.sort(function(a,b){return (a.id===S.me?-1:0)-(b.id===S.me?-1:0)||nm(a.id).localeCompare(nm(b.id))||a.n-b.n});
  var rk=0,prev=null;
  el.innerHTML='<table class="lb"><tr>'+(started?'<th>#</th>':'')+'<th>Bracket</th><th>Champion pick</th>'+(started?'<th class="n">Points</th><th class="n">Possible</th>':'')+'</tr>'+
   rows.map(function(r,i){if(started&&(prev===null||r.pts!==prev.pts||r.d!==prev.d))rk=i+1;prev=r;var ch=r.picks&&r.picks.sb;
-   return '<tr'+(r.id===S.me?' class="me"':'')+'>'+(started?'<td>'+rk+'</td>':'')+'<td>'+esc(nm(r.id))+'</td><td>'+(ch?'<span class="ch" style="display:inline-block;width:8px;height:14px;border-radius:2px;vertical-align:-2px;background:'+esc(teamCol(ch))+'"></span> '+esc(ch)+' '+esc(teamNm(ch)):'<span class="sm">not picked yet</span>')+'</td>'+
+   return '<tr'+(r.id===S.me?' class="me"':'')+'>'+(started?'<td>'+rk+'</td>':'')+'<td>'+esc(nm(r.id))+(per[r.id]>1?' <span class="sm">· Bracket '+r.n+'</span>':'')+'</td><td>'+(ch?'<span class="ch" style="display:inline-block;width:8px;height:14px;border-radius:2px;vertical-align:-2px;background:'+esc(teamCol(ch))+'"></span> '+esc(ch)+' '+esc(teamNm(ch)):'<span class="sm">not picked yet</span>')+'</td>'+
     (started?'<td class="n">'+r.pts+'</td><td class="n">'+r.max+'</td>':'')+'</tr>'}).join('')+'</table>';
  $('lb-st').textContent=rows.length+' bracket'+(rows.length===1?'':'s')+(started?'':' · scoring starts with the Wild Card round');
- var need=rows.map(function(r){return r.id}).filter(function(id){return id!==S.me&&!(id in PO.names)});
+ var need=rows.map(function(r){return r.id}).filter(function(id,i,a){return a.indexOf(id)===i&&id!==S.me&&!(id in PO.names)});
  if(need.length&&S.user&&S.user.profiles)S.user.profiles(need).then(function(ps){need.forEach(function(id){PO.names[id]=(ps&&ps[id]&&ps[id].name)||'Someone'});renderLB()}).catch(function(){need.forEach(function(id){PO.names[id]='Someone'})})}
 function renderPO(){renderOfficial();renderPicks();renderLB()}
-try{var lb=JSON.parse(localStorage.getItem('nml-brk')||'null');if(lb&&lb.picks){BK.field=lb.field||null;BK.picks=lb.picks;BK.tb=lb.tb==null?null:lb.tb}}catch(e){}
-if(!BK.picks)BK.picks=emptyPicks();
+try{var lb=JSON.parse(localStorage.getItem('nml-brk')||'null');if(lb)setBKS(listOf(lb),lb.cur)}catch(e){}
+$('pk-prev').addEventListener('click',function(){goBK(BKS.cur-1)});
+$('pk-next').addEventListener('click',function(){goBK(BKS.cur+1)});
+$('pk-dots').addEventListener('click',function(e){var b=e.target.closest('[data-bk]');if(b)goBK(+b.dataset.bk)});
 $('pk-br').addEventListener('click',function(e){var b=e.target.closest('[data-pk]');if(!b||b.disabled)return;var a=b.dataset.pk.split('|');onPick(a[0],a[1],a[2],a[3])});
 $('pk-note').addEventListener('click',function(e){if(e.target.id!=='pk-upd')return;BK.field=curField();BK.picks=pickModel(BK.field,BK.picks).picks;saveBK();renderPicks()});
-$('pk-clr').addEventListener('click',function(){if(isLocked())return;if(!confirm('Clear all your bracket picks?'))return;BK.field=curField();BK.picks=emptyPicks();BK.tb=null;saveBK();renderPicks();renderLB()});
+$('pk-clr').addEventListener('click',function(){if(isLocked())return;if(!confirm('Clear the picks in bracket '+(BKS.cur+1)+'?'))return;BK.field=curField();BK.picks=emptyPicks();BK.tb=null;saveBK();renderPicks();renderLB()});
 $('pk-tb').addEventListener('change',function(){if(isLocked())return;var v=parseInt(this.value,10);BK.tb=isNaN(v)?null:Math.max(0,Math.min(150,v));if(!BK.field)BK.field=curField();saveBK()});
 setInterval(function(){if(PO.doc&&PO.doc.lockAt&&$('v-po').style.display!=='none')renderPicks()},60000);
 
@@ -1594,7 +1624,7 @@ Promise.all([window.claude?claude.use('db'):null,window.claude?claude.use('user'
   db.doc('site/playoffs').onSnapshot(function(s){PO.doc=s.exists?s.data():null;renderPO()},function(){});
   db.doc('site/brk-lock').onSnapshot(function(s){PO.lock=s.exists?s.data():null;renderPO()},function(){});
   db.collection('brackets').onSnapshot(function(q){var m={};q.docs.forEach(function(d){m[d.id]=d.data()});PO.all=m;
-   var mine=S.me&&m[S.me];if(mine&&!q.metadata.fromCache&&!PO.loaded){PO.loaded=true;if(mine.picks&&(!PO.doc||mine.season===PO.doc.season)){BK.field=mine.field||null;BK.picks=mine.picks;BK.tb=mine.tb==null?null:mine.tb;try{localStorage.setItem('nml-brk',JSON.stringify(BK))}catch(e){}}}
+   var mine=S.me&&m[S.me];if(mine&&!q.metadata.fromCache&&!PO.loaded){PO.loaded=true;if(listOf(mine).length&&(!PO.doc||mine.season===PO.doc.season)){setBKS(listOf(mine),BKS.cur);try{localStorage.setItem('nml-brk',JSON.stringify({b:BKS.list,cur:BKS.cur}))}catch(e){}}}
    renderPicks();renderLB()},function(){});
   if(S.owner)ADREQ.listen();
   ADREQ.badge();

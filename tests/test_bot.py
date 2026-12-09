@@ -450,3 +450,11 @@ class Playoffs(unittest.TestCase):
         db.games(2026, 19)
         self.assertIn("r=160", seen[0])
         self.assertEqual(db.games(2026, 22), [])
+
+    def test_bracket_has_picks(self):
+        from nfl_bot import playoffs
+        pk = {"AFC": {"wc": ["NE", None, None], "div": [], "conf": None},
+              "NFC": {"wc": [None, None, None], "div": [], "conf": None}, "sb": None}
+        empty = {"AFC": {"wc": [None] * 3, "div": [], "conf": None}, "NFC": {"wc": [None] * 3, "div": [], "conf": None}, "sb": None}
+        self.assertTrue(playoffs._has_picks(pk))
+        self.assertFalse(playoffs._has_picks(empty))

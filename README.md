@@ -68,7 +68,7 @@ site's shared database:
 | `site/state` | current fantasy week and when its lineups lock (first kickoff) |
 | `weeks/w<N>` | verified fantasy points for every player that week |
 | `site/playoffs` | playoff seeds 1-7 per conference with records and confirmed clinch marks, teams still in the hunt, and once the field is set the bracket with every verified playoff result |
-| `brackets/{uid}` | a visitor's bracket picks and Super Bowl total-points tiebreaker (written by the page; everyone can read them for the standings) |
+| `brackets/{uid}` | a visitor's three brackets (`b`: picks, the field they were made on and a Super Bowl total-points tiebreaker each), written by the page; everyone can read them for the standings |
 | `site/brk-lock` | every bracket as it stood at the first Wild Card kickoff; the standings score this copy |
 
 ### Fantasy Trade Lab
@@ -120,10 +120,13 @@ The Playoffs page shows the official bracket and a bracket challenge.
   19 Wild Card, 20 Divisional, 21 Conference, 23 Super Bowl, from ESPN and
   TheSportsDB) fill in as they finish. After the Wild Card round the #1 seed
   plays the lowest seed left.
-* **Bracket challenge:** visitors pick a winner for every game with the same
-  reseeding, plus a Super Bowl total-points tiebreaker. Picks save to
+* **Bracket challenge:** visitors fill in up to three brackets, switching
+  between them with the arrows at the bottom of the section. Each one picks a
+  winner for every game with the same reseeding, plus a Super Bowl
+  total-points tiebreaker. Every bracket with picks gets its own row in the
+  standings. Picks save to
   `brackets/{uid}` and can change until the first Wild Card kickoff. The first
-  sync after that kickoff copies every bracket into `site/brk-lock`, and the
+  sync after that kickoff copies every bracket into `site/brk-lock` (keyed `<uid>:<1-3>`), and the
   standings score that copy, so later edits never count. Points per correct
   pick: Wild Card 1, Divisional 2, Conference 4, Super Bowl 8. A bracket filled
   in before the field is final is flagged if the field changes, with a button
