@@ -377,3 +377,76 @@ class TickerMix(unittest.TestCase):
                  + [{"type": "ranking", "text": "r0"}, {"type": "score", "text": "s0"}])
         self.assertEqual([i["type"] for i in ticker.mix(items)],
                          ["score", "missing", "injury", "ranking", "missing", "injury", "missing"])
+
+
+class Playoffs(unittest.TestCase):
+    @staticmethod
+    def g(week, home, away, hs, as_, status=FINAL):
+        return {"week": week, "home": home, "away": away, "home_score": hs, "away_score": as_,
+                "status": status, "kickoff": f"2027-01-{week - 9:02d}T21:30:00Z"}
+
+    def test_reseeding(self):
+        from nfl_bot import playoffs
+        afc = ["DEN", "NE", "JAX", "PIT", "HOU", "BUF", "LAC"]
+        games = [self.g(19, "NE", "LAC", 16, 3), self.g(19, "JAX", "BUF", 24, 27), self.g(19, "PIT", "HOU", 6, 30)]
+        b = playoffs.bracket(games, {"AFC": afc, "NFC": [None] * 7})["AFC"]
+        self.assertEqual([m["w"] for m in b["wc"]], ["NE", "BUF", "HOU"])
+        # #1 DEN hosts the lowest seed left (#6 BUF); #2 NE hosts #5 HOU.
+        self.assertEqual([(m["h"], m["a"]) for m in b["div"]], [("DEN", "BUF"), ("NE", "HOU")])
+        self.assertIsNone(b["conf"]["h"])
+
+    def test_clinch_marks(self):
+        from nfl_bot import playoffs
+        R = playoffs.Records([])
+        def setrec(t, w, l):
+            R.r[t].update(w=w, l=l)
+            R.r[t]["res"] = [("X", 1.0)] * w + [("X", 0.0)] * l
+        for t in [t for d, ts in playoffs.DIVISIONS.items() if d.startswith("AFC") for t in ts]:
+            setrec(t, 5, 10)                       # 15 played, 2 left: at most 7 wins
+        setrec("BUF", 14, 1)                       # nobody else can reach 14 wins
+        setrec("KC", 9, 6)                         # 9 wins: no AFC West rival can catch up
+        setrec("TEN", 1, 14)
+        for t in ("HOU", "IND", "JAX"):
+            setrec(t, 10, 5)                       # three AFC South teams above TEN's best
+        marks = playoffs.clinch(R, "AFC")
+        self.assertEqual(marks["BUF"], "1")
+        self.assertEqual(marks["KC"], "y")
+        self.assertEqual(marks["TEN"], "e")
+        self.assertEqual(marks["MIA"], "")
+        self.assertEqual(playoffs.confirmed("y", "x"), "x")      # only what both confirm
+        self.assertEqual(playoffs.confirmed("", "e"), "")
+
+    def test_head_to_head_breaks_division_tie(self):
+        from nfl_bot import playoffs
+        games = [self.g(1, "CHI", "GB", 20, 10), self.g(2, "GB", "SF", 30, 3), self.g(3, "SF", "CHI", 30, 3)]
+        R = playoffs.Records(games)
+        self.assertEqual(R.rec("CHI"), R.rec("GB"))
+        self.assertEqual(playoffs.division_order(R, "NFC North")[0], "CHI")
+
+    def test_doc_pending_seed_and_bracket_lock(self):
+        from nfl_bot import playoffs
+        store = Store(":memory:")
+        standings = {t: {"w": 0, "l": 0, "t": 0, "seed": None, "clincher": ""}
+                     for ts in playoffs.DIVISIONS.values() for t in ts}
+        R = playoffs.Records([])
+        for conf in playoffs.CONFS:
+            for i, t in enumerate(playoffs.seed_order(R, conf)):
+                standings[t]["seed"] = i + 1
+        a, b = [t for t, v in standings.items() if playoffs.conference(t) == "AFC" and v["seed"] in (6, 7)]
+        standings[a]["seed"], standings[b]["seed"] = standings[b]["seed"], standings[a]["seed"]
+        docs = playoffs.build_doc(store, 2026, standings, "2026-12-09T00:00:00Z")
+        seeds = docs["site/playoffs"]["conf"]["AFC"]["seeds"]
+        self.assertEqual([x.get("p") for x in seeds[5:]], [1, 1])
+        self.assertEqual(set(seeds[5]["alt"]), {a, b})
+        self.assertFalse(docs["site/playoffs"]["final"])
+        self.assertNotIn("site/brk-lock", docs)
+        self.assertEqual(playoffs.build_doc(store, 2026, None, "x"), {})
+
+    def test_postseason_weeks(self):
+        src = espn.ESPNSource(fetch=lambda url: {"season": {"year": 2026, "type": 3}, "week": {"number": 2}})
+        self.assertEqual(src.current_week(), (2026, 20))
+        seen = []
+        db = sportsdb.SportsDBSource(fetch=lambda url: seen.append(url) or {"events": []})
+        db.games(2026, 19)
+        self.assertIn("r=160", seen[0])
+        self.assertEqual(db.games(2026, 22), [])

@@ -25,6 +25,7 @@ from .teams import DIVISIONS, div_scope
 from .verify import verify_games, verify_injuries, verify_stats
 
 log = logging.getLogger("nfl_bot")
+REGULAR_WEEKS = 18          # weeks 19-23 are the playoffs (see sources.espn)
 ET = ZoneInfo("America/New_York")
 
 
@@ -39,6 +40,7 @@ class Bot:
                       "injuries": (injury_src, injury_check_src, *extra_injury_srcs),
                       "stats": (stats_src, stats_check_src)}
         self.week_src = week_src
+        self.standings_src = None      # ESPN standings: playoff seeds and clinch marks
 
     @classmethod
     def live(cls, cfg: Config) -> "Bot":
@@ -50,6 +52,7 @@ class Bot:
         bot = cls(cfg, Store(cfg.db_path), games_src=espn, games_check_src=SportsDBSource(),
                   injury_src=espn, injury_check_src=sleeper,
                   stats_src=espn, stats_check_src=sleeper, week_src=[espn, sleeper])
+        bot.standings_src = espn
         if any(t in OFFICIAL_SITES for t in cfg.covered):
             # Listed first: when it is one of the agreeing sources, its report text is shown.
             bot.pairs["injuries"] = (OfficialSiteSource(cfg.covered, bot.current_week), *bot.pairs["injuries"])
@@ -121,7 +124,8 @@ class Bot:
                       for h in self.store.held() if h["kind"] == "game" and h["key"].startswith(f"{season}-W")}
         by_week: dict[int, list] = {}
         for g in games:
-            by_week.setdefault(g["week"], []).append(g)
+            if g["week"] <= REGULAR_WEEKS:      # playoff games are not ranked
+                by_week.setdefault(g["week"], []).append(g)
         done = [w for w, gs in by_week.items() if w not in held_weeks
                 and all(g["status"] in (FINAL, POSTPONED) for g in gs) and any(g["status"] == FINAL for g in gs)]
         return max(done) if done else None
@@ -171,7 +175,7 @@ class Bot:
         cur_season, cur_week = self.current_week()
         season = season or cur_season
         # Rankings need every team's results, so re-verify the whole season to date.
-        self.refresh_games(season, range(1, (week or cur_week) + 1))
+        self.refresh_games(season, range(1, min(week or cur_week, REGULAR_WEEKS) + 1))
         week = week or self.completed_week(season)
         if not week:
             log.warning("no completed, fully verified week yet; rankings skipped")

@@ -9,6 +9,8 @@ from ..teams import canonical_team
 from . import to_int, to_utc_iso
 
 NFL_LEAGUE_ID = 4391
+# TheSportsDB numbers postseason rounds this way; the bot stores them as weeks 19-23.
+POST_ROUNDS = {19: 160, 20: 125, 21: 150, 23: 200}
 _FINAL = {"ft", "aot", "match finished", "finished", "final", "aet"}
 _SCHEDULED = {"ns", "not started", "", "tbd", "time to be defined"}
 _POSTPONED = {"pst", "postponed", "canc", "cancelled", "abd"}
@@ -22,9 +24,16 @@ class SportsDBSource:
         self.key = api_key or os.environ.get("SPORTSDB_API_KEY", "123")  # "123" is the free test key
 
     def games(self, season: int, week: int) -> list[Game]:
+        rnd = week if week <= 18 else POST_ROUNDS.get(week)
+        if rnd is None:
+            return []           # week 22 is the Pro Bowl break: no games
         url = (f"https://www.thesportsdb.com/api/v1/json/{self.key}/eventsround.php"
-               f"?id={NFL_LEAGUE_ID}&r={week}&s={season}")
-        return parse_events(self.fetch(url), season, week)
+               f"?id={NFL_LEAGUE_ID}&r={rnd}&s={season}")
+        out = parse_events(self.fetch(url), season, week)
+        if week > 18:
+            for g in out:
+                g.week = week
+        return out
 
 
 def parse_events(data: dict, season: int, week: int) -> list[Game]:

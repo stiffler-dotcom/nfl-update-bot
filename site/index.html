@@ -97,7 +97,7 @@ main{padding-top:4px!important}
  </form>
 </aside>
 <div class="hero-in">
-<div class="navrow"><div style="display:flex;gap:8px" role="tablist"><button id="nv-m" role="tab">Matchups</button><button id="nv-f" role="tab">Fantasy</button><button id="nv-r" role="tab">Rankings</button></div>
+<div class="navrow"><div style="display:flex;flex-wrap:wrap;gap:8px" role="tablist"><button id="nv-m" role="tab">Matchups</button><button id="nv-f" role="tab">Fantasy</button><button id="nv-r" role="tab">Rankings</button><button id="nv-p" role="tab">Playoffs</button></div>
 </div>
 <h1 id="pg-t">NFL Matchup Lab</h1>
 <p id="pg-s" class="pg-s">Win probability, projected yards and breakout picks for any two teams, built from each team's last five games.</p>
@@ -789,6 +789,81 @@ render();
 </style>
 </div>
 
+<div id="v-po" style="display:none">
+<style>
+.po-head{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;justify-content:space-between;margin:0 0 10px}
+.po-legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--text-secondary)}
+.mk{display:inline-block;min-width:16px;padding:0 4px;border-radius:4px;font-size:11px;font-weight:700;line-height:16px;text-align:center;background:var(--bg-neutral);color:var(--text-secondary)}
+.mk.m1{background:#E8601C;color:#fff}.mk.my{background:#0B1F3A;color:#fff}.mk.mx{background:#2E7D32;color:#fff}.mk.me{background:transparent;border:0.5px solid var(--border-strong);color:var(--text-muted)}
+@media(prefers-color-scheme:dark){.mk.my{background:#5B7DB1}}
+.bk-c{margin:0 0 14px}
+.bk-ct{font-size:13px;font-weight:700;letter-spacing:.06em;color:var(--text-secondary);margin:0 0 6px}
+.bk{display:grid;grid-template-columns:repeat(3,minmax(156px,1fr));gap:4px 10px;min-width:490px}
+.bk-col{display:flex;flex-direction:column;justify-content:space-around;gap:8px}
+.bk-rt{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-muted);margin:0 0 2px}
+.bx{border:0.5px solid var(--border-strong);border-radius:10px;background:var(--bg);overflow:hidden}
+.bx.proj{border-style:dashed}
+.bx .tm{display:grid;grid-template-columns:18px 10px minmax(0,1fr) auto;gap:6px;align-items:center;width:100%;padding:6px 8px;border:0;border-radius:0;background:transparent;text-align:left;font-size:13px;color:var(--text-primary);min-height:34px;box-sizing:border-box}
+.bx .tm+.tm{border-top:0.5px solid var(--border-strong)}
+.bx .tm .sd{font-size:11px;color:var(--text-muted);text-align:right;font-variant-numeric:tabular-nums}
+.bx .tm .ch{width:10px;height:22px;border-radius:3px}
+.bx .tm .nm2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bx .tm .nm2 small{color:var(--text-secondary);font-size:12px}
+.bx .tm .rt2{font-size:12px;color:var(--text-secondary);font-variant-numeric:tabular-nums;white-space:nowrap;display:flex;gap:4px;align-items:center}
+.bx .tm.win{font-weight:700}.bx .tm.win .rt2{color:var(--text-primary);font-weight:700}
+.bx .tm.lose{opacity:.5}
+.bx .tm.tbd{color:var(--text-muted);font-style:italic}
+.bx .tm.fav .nm2::before{content:'\2605  ';color:#E8601C}
+.bx .bm{font-size:11px;color:var(--text-muted);padding:3px 8px;border-top:0.5px solid var(--border-strong);background:var(--bg-neutral)}
+.bx.bye .bm{border-top:0}
+button.tm{cursor:pointer}
+button.tm:hover:not(:disabled){background:var(--bg-neutral)}
+button.tm:disabled{cursor:default;color:var(--text-primary);opacity:1}
+.bx .tm.pk{background:light-dark(#FCE7DA,#3A2418);font-weight:700}
+.bx .tm.pk .rt2::after{content:'\2713';color:#E8601C;font-weight:700}
+.bx .tm.ok .rt2::after{content:'\2713';color:#2E7D32}
+.bx .tm.bust .nm2{text-decoration:line-through;text-decoration-color:var(--text-danger)}
+.bx .tm.bust .rt2::after{content:'\2717';color:var(--text-danger);font-weight:700}
+.sb-wrap{display:flex;justify-content:center;margin:4px 0 6px}
+.sb-wrap .bx{width:100%;max-width:320px}
+.sb-t{text-align:center;font-size:13px;font-weight:700;letter-spacing:.06em;color:var(--text-secondary);margin:0 0 6px}
+.hunt{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12px;color:var(--text-secondary);margin:4px 0 0}
+.hunt span.out{color:var(--text-muted);text-decoration:line-through}
+.po-note{font-size:13px;padding:8px 12px;border-radius:8px;background:var(--bg-neutral);margin:0 0 10px}
+.po-note:empty{display:none}
+.po-act{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:10px 0 0}
+.po-act label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-secondary)}
+.po-act input{width:72px}
+.lb{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.lb th{text-align:left;font-size:12px;font-weight:500;color:var(--text-secondary);padding:4px 6px;border-bottom:0.5px solid var(--border-strong)}
+.lb td{padding:6px;border-bottom:0.5px solid var(--border-strong)}.lb .n{text-align:right}
+.lb tr.me td{font-weight:600;background:var(--bg-neutral)}
+.lb tr:last-child td{border-bottom:0}
+@media(max-width:520px){.bx .tm .nm2 small{display:none}.bk{grid-template-columns:repeat(3,minmax(118px,1fr));min-width:374px;gap:4px 6px}.bx .tm{gap:5px;padding:6px}}
+</style>
+<div class="card" style="margin-bottom:12px">
+ <div class="po-head"><p class="sec" style="margin:0">Official playoff bracket</p><span class="sm" id="po-st">Loading the playoff picture…</span></div>
+ <div class="po-legend" style="margin:0 0 10px"><span><span class="mk m1">1</span> clinched #1 seed and bye</span><span><span class="mk my">y</span> clinched division</span><span><span class="mk mx">x</span> clinched playoff spot</span><span><span class="mk me">e</span> eliminated</span></div>
+ <div id="po-off"><p class="sm">The bracket appears after the bot's next verified update.</p></div>
+</div>
+<div class="card" style="margin-bottom:12px">
+ <div class="po-head"><p class="sec" style="margin:0">Create your own bracket</p><span class="sm" id="pk-score"></span></div>
+ <p class="sm" style="margin:0 0 10px" id="pk-sub">Tap the team you think wins each game. Winners move on, and the #1 seed plays the lowest seed left in the Divisional round, just like the real thing.</p>
+ <div class="po-note" id="pk-note"></div>
+ <div id="pk-br"></div>
+ <div class="po-act">
+  <label>Super Bowl total points (tiebreaker) <input id="pk-tb" class="fin" type="number" min="0" max="150" inputmode="numeric"></label>
+  <button type="button" id="pk-clr">Clear picks</button>
+  <span class="sm" id="pk-m" role="status"></span>
+ </div>
+</div>
+<div class="card">
+ <div class="po-head"><p class="sec" style="margin:0">Bracket standings</p><span class="sm" id="lb-st"></span></div>
+ <div class="scroll" id="lb"><p class="sm" style="margin:0">No brackets yet. Be the first to fill one in.</p></div>
+ <p class="sm" style="margin:8px 0 0">Points per correct pick: Wild Card 1, Divisional 2, Conference 4, Super Bowl 8 (30 in all). Ties go to the closest Super Bowl total-points guess. Scores count only picks made before the first Wild Card kickoff, and use results two sources confirmed.</p>
+</div>
+</div>
+
 <div id="v-fan" style="display:none">
 <style>
 .rt{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
@@ -1348,6 +1423,157 @@ $('rq-form').addEventListener('submit',function(e){e.preventDefault();var m=$('r
  S.db.doc('adreq/'+S.me).set(d).then(function(){ADREQ.mine=d;$('rq-go').disabled=false;m.textContent='Thanks! Your request was sent. Our team will be in touch.';setTimeout(function(){if(!$('adreq').hidden&&!$('rq-form').hidden)ADREQ.close()},2200)})
   .catch(function(err){$('rq-go').disabled=false;m.className='mm err';m.textContent='Not sent: '+(err&&err.message||err)})});
 
+/* ---------- playoffs ---------- */
+var PO={doc:null,lock:null,all:{},mine:null,loaded:false,names:{}};
+var BK={field:null,picks:null,tb:null};          // my bracket being edited
+var CONFS=['AFC','NFC'],RPTS={wc:1,div:2,conf:4,sb:8};
+function teamNm(t){var x=T[tk(t)];return x?x.n:t}
+function teamCol(t){var x=T[tk(t)];return x?x.p:'#888'}
+function mkHtml(st){return st?'<span class="mk m'+esc(st)+'" title="'+({'1':'Clinched #1 seed and bye',y:'Clinched division',x:'Clinched playoff spot',e:'Eliminated'}[st]||'')+'">'+esc(st)+'</span>':''}
+function emptyPicks(){return {AFC:{wc:[null,null,null],div:[],conf:null},NFC:{wc:[null,null,null],div:[],conf:null},sb:null}}
+// Current field: each conference's seven teams in seed order, or null while the doc is missing.
+function curField(){var d=PO.doc;if(!d||!d.conf)return null;var f={};
+ CONFS.forEach(function(c){f[c]=((d.conf[c]||{}).seeds||[]).map(function(x){return x.t||(x.alt||[])[0]||null})});return f}
+function recMap(){var m={},d=PO.doc;if(!d||!d.conf)return m;CONFS.forEach(function(c){var cd=d.conf[c]||{};(cd.seeds||[]).concat(cd.hunt||[]).forEach(function(x){if(x.t)m[x.t]={rec:x.rec,st:x.st}})});return m}
+function isLocked(){var d=PO.doc;if(PO.lock&&d&&PO.lock.season===d.season)return true;return !!(d&&d.lockAt&&Date.now()>=Date.parse(d.lockAt))}
+// Build a bracket from a field and picks, applying the NFL reseeding. Returns the
+// model plus the picks with anything that no longer fits removed.
+function pickModel(field,pk){
+ var out={},clean=emptyPicks(),champ={};
+ CONFS.forEach(function(c){var f=field[c]||[],sd={};f.forEach(function(t,i){if(t)sd[t]=i+1});
+  var s=function(n){return f[n-1]||null},p=pk&&pk[c]||{};
+  var g=function(h,a){return {h:h,a:a,hs:sd[h],as:sd[a],w:null}};
+  var wc=[g(s(2),s(7)),g(s(3),s(6)),g(s(4),s(5))];
+  wc.forEach(function(m,i){var w=(p.wc||[])[i];if(w&&(w===m.h||w===m.a)&&m.h&&m.a){m.w=w;clean[c].wc[i]=w}});
+  var div;
+  if(wc.every(function(m){return m.w})&&s(1)){var left=[s(1)].concat(wc.map(function(m){return m.w})).sort(function(a,b){return sd[a]-sd[b]});div=[g(left[0],left[3]),g(left[1],left[2])]}
+  else div=[g(s(1),null),g(null,null)];
+  div.forEach(function(m){(p.div||[]).forEach(function(w){if(m.h&&m.a&&(w===m.h||w===m.a)){m.w=w;clean[c].div.push(w)}})});
+  var cf;if(div[0].w&&div[1].w){var ab=[div[0].w,div[1].w].sort(function(a,b){return sd[a]-sd[b]});cf=g(ab[0],ab[1])}else cf=g(null,null);
+  if(cf.h&&cf.a&&(p.conf===cf.h||p.conf===cf.a)){cf.w=p.conf;clean[c].conf=p.conf}
+  champ[c]=cf.w;out[c]={bye:s(1),byeS:1,wc:wc,div:div,conf:cf}});
+ var sb={h:champ.AFC,a:champ.NFC,hs:null,as:null,w:null};
+ if(sb.h&&sb.a&&pk&&(pk.sb===sb.h||pk.sb===sb.a)){sb.w=pk.sb;clean.sb=pk.sb}
+ out.sb=sb;return {m:out,picks:clean}}
+// Official results: winners and losers of every verified final game.
+function results(){var d=PO.doc,r={wc:{},div:{},conf:{},sb:{},out:{},done:{wc:0,div:0,conf:0,sb:0}};if(!d||!d.br)return r;
+ CONFS.forEach(function(c){var b=d.br[c];['wc','div'].forEach(function(k){b[k].forEach(function(m){if(m.w){r[k][m.w]=1;r.out[m.w===m.h?m.a:m.h]=1;r.done[k]++}})});
+  if(b.conf.w){r.conf[b.conf.w]=1;r.out[b.conf.w===b.conf.h?b.conf.a:b.conf.h]=1;r.done.conf++}});
+ var sb=d.br.sb;if(sb.w){r.sb[sb.w]=1;r.out[sb.w===sb.h?sb.a:sb.h]=1;r.done.sb++}
+ var fld=curField();if(fld&&d.final){var inF={};CONFS.forEach(function(c){fld[c].forEach(function(t){inF[t]=1})});Object.keys(T).forEach(function(k){var t=k==='JAC'?'JAX':k;if(!inF[t])r.out[t]=1})}
+ return r}
+// Score one bracket's picks: points so far and the most it can still reach.
+function scorePicks(pk){var r=results(),pts=0,max=0,ok=0;if(!pk)return {pts:0,max:0,ok:0};
+ var add=function(rd,t){if(!t)return;var v=RPTS[rd];if(r[rd][t]){pts+=v;max+=v;ok++}else if(!r.out[t]&&!(r.done[rd]&&rd==='sb'))max+=v};
+ CONFS.forEach(function(c){var p=pk[c]||{};(p.wc||[]).forEach(function(t){add('wc',t)});(p.div||[]).forEach(function(t){add('div',t)});add('conf',p.conf)});add('sb',pk.sb);
+ return {pts:pts,max:max,ok:ok}}
+function tmRow(t,seed,o){ // o: {win,lose,tbd,txt,right,btn,data,cls}
+ var cls='tm'+(o.cls||'')+(t&&t===FAV.team?' fav':'');
+ var inner='<span class="sd">'+(seed?seed:'')+'</span><span class="ch" style="background:'+(t?esc(teamCol(t)):'transparent')+'"></span>'+
+  '<span class="nm2">'+(t?esc(t)+' <small>'+esc(teamNm(t))+'</small>':esc(o.txt||'TBD'))+'</span><span class="rt2">'+(o.right||'')+'</span>';
+ return o.btn?'<button type="button" class="'+cls+'" '+o.data+(o.dis?' disabled':'')+'>'+inner+'</button>':'<div class="'+cls+'">'+inner+'</div>'}
+function bracketHtml(model,o){ // o.mode 'off'|'pick'; o.rec; o.proj; o.res
+ var rec=o.rec||{},h='';
+ function right(m,side){var t=m[side],sc=side==='h'?m.hp:m.ap;
+  if(o.mode==='off'&&sc!=null)return String(sc);
+  if(o.mode==='off'&&t&&rec[t]&&!m.st)return esc(rec[t].rec)+' '+mkHtml(rec[t].st);
+  return ''}
+ function box(m,rd,c,i,extraCls){
+  var rows=['h','a'].map(function(sd){var t=m[sd],seed=sd==='h'?m.hs:m.as,cls='';
+   if(!t)return tmRow(null,null,{cls:' tbd',txt:(sd==='a'&&rd==='div'&&i===0&&m.h&&!m.a)?'Lowest seed left':(m.pt&&m.pt[sd]?m.pt[sd]:rd==='sb'?(sd==='h'?'AFC':'NFC')+' champion':'TBD')});
+   if(o.mode==='off'){if(m.w)cls=m.w===t?' win':' lose';return tmRow(t,seed,{cls:cls,right:right(m,sd)})}
+   // pick mode
+   var picked=m.w===t;
+   if(picked){cls=' pk';if(o.res){if(o.res[rd][t])cls=' pk ok';else if(o.res.out[t])cls=' pk bust'}}
+   else if(m.w)cls=' lose';
+   return tmRow(t,seed,{cls:cls,btn:true,dis:o.locked||!(m.h&&m.a),data:'data-pk="'+c+'|'+rd+'|'+i+'|'+esc(t)+'"'})}).join('');
+  var foot='';if(o.mode==='off'){if(m.st==='final')foot='Final';else if(m.st==='in_progress')foot='Live';else if(m.k)foot=fmtET(m.k)}
+  return '<div class="bx'+(extraCls||'')+'">'+rows+(foot?'<div class="bm">'+esc(foot)+'</div>':'')+'</div>'}
+ CONFS.forEach(function(c){var b=model[c];if(!b)return;
+  var bye='<div class="bx bye'+(o.proj?' proj':'')+'">'+(b.bye?tmRow(b.bye,1,{right:o.mode==='off'&&rec[b.bye]?esc(rec[b.bye].rec)+' '+mkHtml(rec[b.bye].st):''}):tmRow(null,1,{cls:' tbd',txt:b.byeTxt||'TBD'}))+'<div class="bm">First-round bye</div></div>';
+  h+='<div class="bk-c"><p class="bk-ct">'+c+'</p><div class="scroll"><div class="bk">'+
+   '<p class="bk-rt">Wild Card</p><p class="bk-rt">Divisional</p><p class="bk-rt">'+c+' Championship</p>'+
+   '<div class="bk-col">'+bye+b.wc.map(function(m,i){return box(m,'wc',c,i,o.proj?' proj':'')}).join('')+'</div>'+
+   '<div class="bk-col">'+b.div.map(function(m,i){return box(m,'div',c,i,o.proj?' proj':'')}).join('')+'</div>'+
+   '<div class="bk-col">'+box(b.conf,'conf',c,0,o.proj?' proj':'')+'</div>'+
+   '</div></div>'+(o.hunt&&o.hunt[c]?o.hunt[c]:'')+'</div>'});
+ h+='<p class="sb-t">Super Bowl</p><div class="sb-wrap">'+box(model.sb,'sb','SB',0,o.proj?' proj':'')+'</div>';
+ return h}
+function renderOfficial(){var d=PO.doc,el=$('po-off');if(!el)return;
+ if(!d||!d.conf){el.innerHTML='<p class="sm">The bracket appears after the bot\'s next verified update.</p>';$('po-st').textContent='';return}
+ var rec=recMap(),model,hunt={};
+ if(d.br){model=d.br}
+ else{model={};CONFS.forEach(function(c){var sd=(d.conf[c]||{}).seeds||[],S_=function(n){return sd[n-1]||{}};
+   var g=function(a,b){var A=S_(a),B=S_(b),pt={};if(!A.t&&A.alt)pt.h=A.alt.join(' or ')+' (tied)';if(!B.t&&B.alt)pt.a=B.alt.join(' or ')+' (tied)';return {h:A.t||null,a:B.t||null,hs:a,as:b,w:null,pt:pt}};
+   model[c]={bye:S_(1).t||null,byeTxt:S_(1).alt?S_(1).alt.join(' or ')+' (tied)':'TBD',wc:[g(2,7),g(3,6),g(4,5)],div:[{h:S_(1).t||null,a:null,hs:1,w:null},{h:null,a:null,w:null}],conf:{h:null,a:null,w:null}}});
+  model.sb={h:null,a:null,w:null}}
+ CONFS.forEach(function(c){var hl=((d.conf[c]||{}).hunt||[]);if(!hl.length)return;
+  hunt[c]='<div class="hunt"><span style="font-weight:600">'+(d.final?'Missed the playoffs:':'In the hunt:')+'</span>'+hl.map(function(x){return '<span'+(x.st==='e'?' class="out" title="Eliminated"':'')+'>'+esc(x.t)+' '+esc(x.rec)+'</span>'}).join('')+'</div>'});
+ el.innerHTML=bracketHtml(model,{mode:'off',rec:rec,proj:!d.final,hunt:hunt});
+ var pend=CONFS.some(function(c){return ((d.conf[c]||{}).seeds||[]).some(function(x){return x.p})});
+ $('po-st').textContent=d.champ?(teamNm(d.champ)+' win the Super Bowl'):d.final?'Field set: results update as games go final':
+  ('If the season ended today · through week '+d.through+(pend?' · a tied seed waits for both sources':''));
+}
+function myField(){return BK.field||curField()}
+function sameField(a,b){return !!a&&!!b&&CONFS.every(function(c){return JSON.stringify(a[c])===JSON.stringify(b[c])})}
+function renderPicks(){var el=$('pk-br');if(!el)return;var d=PO.doc,cf=curField();
+ if(!cf){el.innerHTML='<p class="sm">You can fill in a bracket once the playoff picture loads.</p>';return}
+ var locked=isLocked(),entry=locked&&PO.lock&&PO.lock.entries?PO.lock.entries[S.me]:null;
+ var field=locked&&entry?entry.field||cf:myField(),pk=locked&&entry?entry.picks:BK.picks;
+ var r=pickModel(field,pk||emptyPicks());
+ el.innerHTML=bracketHtml(r.m,{mode:'pick',locked:locked,res:d&&d.br?results():null});
+ var n=$('pk-note'),notes=[];
+ if(locked){notes.push(entry?'Picks are locked. ✓ marks a correct pick and ✗ one that is out.':(S.me&&BK.picks?'Picks locked at the first Wild Card kickoff, before this bracket was saved, so it isn\'t scored.':'Picks locked at the first Wild Card kickoff.'))}
+ else{
+  if(!d.final)notes.push('The field isn\'t final yet: these are today\'s seeds. If it changes before the playoffs, you\'ll be asked to update.');
+  if(BK.field&&!sameField(BK.field,cf))notes.push('<button type="button" id="pk-upd" class="pri">Update to the current field</button> The playoff field changed since you saved these picks.');
+  notes.push(d.lockAt?'Picks lock at the first Wild Card kickoff: '+esc(fmtET(d.lockAt))+'.':'Picks lock when the first Wild Card game kicks off.');
+  if(!S.me)notes.push('Sign in to claude.ai to save your bracket and join the standings. Picks are kept on this device for now.')}
+ n.innerHTML=notes.join('<br>');
+ $('pk-tb').value=locked&&entry?(entry.tb==null?'':entry.tb):(BK.tb==null?'':BK.tb);$('pk-tb').disabled=locked;$('pk-clr').disabled=locked;
+ var sc=scorePicks(locked&&entry?entry.picks:null);
+ $('pk-score').textContent=locked&&entry&&d.br?(sc.pts+' pts · '+sc.max+' possible'):'';
+}
+var bkT=null;
+function saveBK(){try{localStorage.setItem('nml-brk',JSON.stringify(BK))}catch(e){}
+ clearTimeout(bkT);if(!(S.db&&S.me&&PO.doc))return;$('pk-m').textContent='Saving…';
+ bkT=setTimeout(function(){if(isLocked()){$('pk-m').textContent='Picks are locked.';return}
+  S.db.doc('brackets/'+S.me).set({season:PO.doc.season,field:BK.field,picks:BK.picks,tb:BK.tb,updatedAt:new Date().toISOString()})
+   .then(function(){$('pk-m').textContent='Saved'}).catch(function(e){$('pk-m').textContent='Not saved: '+(e&&e.message||e)})},700)}
+function onPick(c,rd,i,t){if(isLocked())return;var cf=curField();if(!cf)return;
+ if(!BK.field)BK.field=cf;var pk=JSON.parse(JSON.stringify(BK.picks||emptyPicks()));
+ if(c==='SB'){pk.sb=pk.sb===t?null:t}
+ else if(rd==='wc'){pk[c].wc[+i]=pk[c].wc[+i]===t?null:t}
+ else if(rd==='div'){var m=pickModel(BK.field,pk).m[c].div[+i],other=t===m.h?m.a:m.h;pk[c].div=pk[c].div.filter(function(x){return x!==other&&x!==t});if((BK.picks[c].div||[]).indexOf(t)<0)pk[c].div.push(t)}
+ else if(rd==='conf'){pk[c].conf=pk[c].conf===t?null:t}
+ BK.picks=pickModel(BK.field,pk).picks;saveBK();renderPicks()}
+function renderLB(){var el=$('lb');if(!el||!PO.doc)return;var locked=isLocked(),season=PO.doc.season,rows=[];
+ if(locked&&PO.lock&&PO.lock.season===season){Object.keys(PO.lock.entries||{}).forEach(function(id){var e=PO.lock.entries[id];rows.push({id:id,picks:e.picks,tb:e.tb})})}
+ else Object.keys(PO.all).forEach(function(id){var e=PO.all[id];if(e.season===season&&e.picks)rows.push({id:id,picks:e.picks,tb:e.tb})});
+ if(!rows.length){el.innerHTML='<p class="sm" style="margin:0">No brackets yet. Be the first to fill one in.</p>';$('lb-st').textContent='';return}
+ var sb=(PO.doc.br||{}).sb||{},total=sb.st==='final'&&sb.hp!=null?sb.hp+sb.ap:null;
+ rows.forEach(function(r){var s=scorePicks(r.picks);r.pts=s.pts;r.max=s.max;r.d=total!=null&&r.tb!=null?Math.abs(total-r.tb):999});
+ var started=!!(PO.doc.br&&results().done.wc);
+ rows.sort(function(a,b){return started?(b.pts-a.pts)||(a.d-b.d)||(b.max-a.max):0});
+ var nm=function(id){return id===S.me?'You':(PO.names[id]||'Someone')};
+ if(!started)rows.sort(function(a,b){return (a.id===S.me?-1:0)-(b.id===S.me?-1:0)||nm(a.id).localeCompare(nm(b.id))});
+ var rk=0,prev=null;
+ el.innerHTML='<table class="lb"><tr>'+(started?'<th>#</th>':'')+'<th>Bracket</th><th>Champion pick</th>'+(started?'<th class="n">Points</th><th class="n">Possible</th>':'')+'</tr>'+
+  rows.map(function(r,i){if(started&&(prev===null||r.pts!==prev.pts||r.d!==prev.d))rk=i+1;prev=r;var ch=r.picks&&r.picks.sb;
+   return '<tr'+(r.id===S.me?' class="me"':'')+'>'+(started?'<td>'+rk+'</td>':'')+'<td>'+esc(nm(r.id))+'</td><td>'+(ch?'<span class="ch" style="display:inline-block;width:8px;height:14px;border-radius:2px;vertical-align:-2px;background:'+esc(teamCol(ch))+'"></span> '+esc(ch)+' '+esc(teamNm(ch)):'<span class="sm">not picked yet</span>')+'</td>'+
+    (started?'<td class="n">'+r.pts+'</td><td class="n">'+r.max+'</td>':'')+'</tr>'}).join('')+'</table>';
+ $('lb-st').textContent=rows.length+' bracket'+(rows.length===1?'':'s')+(started?'':' · scoring starts with the Wild Card round');
+ var need=rows.map(function(r){return r.id}).filter(function(id){return id!==S.me&&!(id in PO.names)});
+ if(need.length&&S.user&&S.user.profiles)S.user.profiles(need).then(function(ps){need.forEach(function(id){PO.names[id]=(ps&&ps[id]&&ps[id].name)||'Someone'});renderLB()}).catch(function(){need.forEach(function(id){PO.names[id]='Someone'})})}
+function renderPO(){renderOfficial();renderPicks();renderLB()}
+try{var lb=JSON.parse(localStorage.getItem('nml-brk')||'null');if(lb&&lb.picks){BK.field=lb.field||null;BK.picks=lb.picks;BK.tb=lb.tb==null?null:lb.tb}}catch(e){}
+if(!BK.picks)BK.picks=emptyPicks();
+$('pk-br').addEventListener('click',function(e){var b=e.target.closest('[data-pk]');if(!b||b.disabled)return;var a=b.dataset.pk.split('|');onPick(a[0],a[1],a[2],a[3])});
+$('pk-note').addEventListener('click',function(e){if(e.target.id!=='pk-upd')return;BK.field=curField();BK.picks=pickModel(BK.field,BK.picks).picks;saveBK();renderPicks()});
+$('pk-clr').addEventListener('click',function(){if(isLocked())return;if(!confirm('Clear all your bracket picks?'))return;BK.field=curField();BK.picks=emptyPicks();BK.tb=null;saveBK();renderPicks();renderLB()});
+$('pk-tb').addEventListener('change',function(){if(isLocked())return;var v=parseInt(this.value,10);BK.tb=isNaN(v)?null:Math.max(0,Math.min(150,v));if(!BK.field)BK.field=curField();saveBK()});
+setInterval(function(){if(PO.doc&&PO.doc.lockAt&&$('v-po').style.display!=='none')renderPicks()},60000);
+
 /* ---------- connect ---------- */
 var tmo=setTimeout(function(){if(!S.db)msg('Player data needs a signed-in claude.ai account with access to this page. Matchups still work without it.')},10000);
 Promise.all([window.claude?claude.use('db'):null,window.claude?claude.use('user'):null]).then(function(r){
@@ -1365,6 +1591,11 @@ Promise.all([window.claude?claude.use('db'):null,window.claude?claude.use('user'
   db.doc('site/rankings').onSnapshot(function(s){if(s.exists)renderRank(s.data())},function(){});
   ['NFC','AFC'].forEach(function(c){db.doc('site/rk-'+c).onSnapshot(function(s){if(s.exists){RK.p[c]=s.data();renderRank()}},function(){})});
   ['QB','RB','WR','TE','K','DST','meta'].forEach(function(k){db.doc('site/fp-'+k).onSnapshot(function(s){FP[k]=s.exists?s.data():null;build();all();if(ready())msg('');else if(k==='meta'&&!s.exists)msg('Player data is on its way: it appears after the bot\'s next verified update.')},function(e){msg('Could not load player data: '+(e&&e.message||e))})});
+  db.doc('site/playoffs').onSnapshot(function(s){PO.doc=s.exists?s.data():null;renderPO()},function(){});
+  db.doc('site/brk-lock').onSnapshot(function(s){PO.lock=s.exists?s.data():null;renderPO()},function(){});
+  db.collection('brackets').onSnapshot(function(q){var m={};q.docs.forEach(function(d){m[d.id]=d.data()});PO.all=m;
+   var mine=S.me&&m[S.me];if(mine&&!q.metadata.fromCache&&!PO.loaded){PO.loaded=true;if(mine.picks&&(!PO.doc||mine.season===PO.doc.season)){BK.field=mine.field||null;BK.picks=mine.picks;BK.tb=mine.tb==null?null:mine.tb;try{localStorage.setItem('nml-brk',JSON.stringify(BK))}catch(e){}}}
+   renderPicks();renderLB()},function(){});
   if(S.owner)ADREQ.listen();
   ADREQ.badge();
   if(S.me)db.doc('adreq/'+S.me).onSnapshot(function(s){ADREQ.mine=s.exists?s.data():null},function(){});
@@ -1373,20 +1604,23 @@ Promise.all([window.claude?claude.use('db'):null,window.claude?claude.use('user'
 
 /* ---------- routing ---------- */
 function route(){
- var h=location.hash,v=h==='#fantasy'?'f':h==='#rankings'?'r':'m';
+ var h=location.hash,v=h==='#fantasy'?'f':h==='#rankings'?'r':h==='#playoffs'?'p':'m';
  $('v-match').style.display=v==='m'?'block':'none';
  $('v-fan').style.display=v==='f'?'block':'none';
  $('v-rank').style.display=v==='r'?'block':'none';
- [['nv-m','m'],['nv-f','f'],['nv-r','r']].forEach(function(b){var e=$(b[0]);e.style.borderColor=v===b[1]?'var(--text-primary)':'';e.style.fontWeight=v===b[1]?'600':'400'});
- document.title=v==='f'?'Fantasy | NFL Matchup Lab':v==='r'?'Rankings | NFL Matchup Lab':'NFL Matchup Lab';
+ $('v-po').style.display=v==='p'?'block':'none';
+ [['nv-m','m'],['nv-f','f'],['nv-r','r'],['nv-p','p']].forEach(function(b){var e=$(b[0]);e.style.borderColor=v===b[1]?'var(--text-primary)':'';e.style.fontWeight=v===b[1]?'600':'400'});
+ document.title=v==='f'?'Fantasy | NFL Matchup Lab':v==='r'?'Rankings | NFL Matchup Lab':v==='p'?'Playoffs | NFL Matchup Lab':'NFL Matchup Lab';
  var PG={m:['NFL Matchup Lab','Win probability, projected yards and breakout picks for any two teams, built from each team\'s last five games.'],
   f:['Fantasy Trade Lab','Mock trades for your ESPN league, see if they\'re fair, and find better deals, all from stats two sources verified.'],
-  r:['Power Rankings','Weekly team and player rankings for all 32 teams, NFC and AFC, built only from results two sources confirmed.']};
+  r:['Power Rankings','Weekly team and player rankings for all 32 teams, NFC and AFC, built only from results two sources confirmed.'],
+  p:['Playoff Bracket','The real bracket fills in as teams clinch, then fill out your own and see how your picks stack up.']};
  $('pg-t').textContent=PG[v][0];$('pg-s').textContent=PG[v][1];
 }
 $('nv-m').addEventListener('click',function(){location.hash='matchups'});
 $('nv-f').addEventListener('click',function(){location.hash='fantasy'});
 $('nv-r').addEventListener('click',function(){location.hash='rankings'});
+$('nv-p').addEventListener('click',function(){location.hash='playoffs';renderPO()});
 window.addEventListener('hashchange',route);
 route();
 }

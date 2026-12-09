@@ -21,11 +21,25 @@ class ESPNSource:
     # ---- schedule / scores -------------------------------------------------
     def current_week(self) -> tuple[int, int]:
         data = self.fetch(f"{BASE}/scoreboard")
-        return int(data["season"]["year"]), int(data["week"]["number"])
+        week = int(data["week"]["number"])
+        if int((data.get("season") or {}).get("type") or 2) == 3:
+            week += 18              # postseason weeks 1-5 are stored as weeks 19-23
+        return int(data["season"]["year"]), week
 
     def games(self, season: int, week: int) -> list[Game]:
+        if week > 18:               # postseason: 19 Wild Card, 20 Divisional, 21 Conference, 23 Super Bowl
+            data = self.fetch(f"{BASE}/scoreboard?seasontype=3&week={week - 18}&dates={season}")
+            out = parse_scoreboard(data, season, week)
+            for g in out:
+                g.week = week
+            return out
         data = self.fetch(f"{BASE}/scoreboard?seasontype=2&week={week}&dates={season}")
         return parse_scoreboard(data, season, week)
+
+    # ---- standings (playoff seeds and clinch marks) ------------------------
+    def standings(self, season: int) -> dict:
+        data = self.fetch(f"https://site.api.espn.com/apis/v2/sports/football/nfl/standings?season={season}")
+        return parse_standings(data)
 
     # ---- injuries ----------------------------------------------------------
     def injuries(self) -> list[Injury]:
@@ -215,4 +229,20 @@ def parse_defenses(summary: dict, season: int, week: int) -> list[PlayerStats]:
               "def_td": ret_td.get(team, 0), "safety": safeties.get(team, 0),
               "yds_allow": to_int(o.get("totalYards")) or 0}
         out.append(PlayerStats(season, week, dst_name(team), team, "DST", st))
+    return out
+
+
+def parse_standings(data: dict) -> dict:
+    """{team: {"w","l","t","seed","clincher"}} from ESPN's conference standings."""
+    out = {}
+    for conf in data.get("children") or []:
+        for e in (conf.get("standings") or {}).get("entries") or []:
+            team = canonical_team((e.get("team") or {}).get("abbreviation"))
+            if not team:
+                continue
+            st = {x.get("name"): x for x in e.get("stats") or []}
+            num = lambda k: to_int((st.get(k) or {}).get("value", (st.get(k) or {}).get("displayValue")))
+            out[team] = {"w": num("wins") or 0, "l": num("losses") or 0, "t": num("ties") or 0,
+                         "seed": num("playoffSeed"),
+                         "clincher": ((st.get("clincher") or {}).get("displayValue") or "").strip().lower()}
     return out

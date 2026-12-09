@@ -9,6 +9,8 @@ and into a list of database writes:
   site/rankings  team power rankings, divisions and rank history
   site/rk-NFC, site/rk-AFC  player rankings for each conference's teams and divisions
   weeks/w<N>     verified fantasy points for every player in week N
+  site/playoffs  playoff seeds, clinches and the bracket (see playoffs.py)
+  site/brk-lock  everyone's bracket picks as they stood when the playoffs began
 
 Locking rules for fantasy points:
   * Points come only from verified stat lines of FINAL games.
@@ -21,12 +23,15 @@ from __future__ import annotations
 import json
 from datetime import datetime, timezone
 
-from . import fantasy_pool, rankings, ticker
+import logging
+
+from . import fantasy_pool, playoffs, rankings, ticker
 from .models import FINAL, POSTPONED, norm_name
 from .teams import DIVISIONS, TEAMS, conference, div_scope
 from .verify import verify_stats
 
 
+log = logging.getLogger("nfl_bot")
 GRACE_HOURS = 40   # Monday night kickoff + 40 h = about midday Wednesday ET
 
 
@@ -73,11 +78,14 @@ def build_docs(bot, existing: dict, now: datetime | None = None) -> dict[str, di
     now = now or datetime.now(timezone.utc)
     stamp = _now_iso(now)
     cfg, store = bot.cfg, bot.store
-    season, week = bot.current_week()
+    season, cur = bot.current_week()
+    week = min(cur, playoffs.REGULAR_WEEKS)              # fantasy stops at the regular season
 
     bot.weekly(season)                                   # season games, rankings
-    # This week, next week, and the rest of the fantasy season (trade analyzer schedule).
-    bot.refresh_games(season, range(week, max(week + 1, fantasy_pool.LAST_FANTASY_WEEK) + 1))
+    # This week through week 18: the trade analyzer's schedule and the playoff race.
+    bot.refresh_games(season, range(week, playoffs.REGULAR_WEEKS + 1))
+    if cur >= playoffs.REGULAR_WEEKS:                    # playoff games, once the last week is here
+        bot.refresh_games(season, sorted(playoffs.ROUNDS))
     bot.refresh_injuries()
 
     docs: dict[str, dict] = {}
@@ -87,7 +95,7 @@ def build_docs(bot, existing: dict, now: datetime | None = None) -> dict[str, di
     # Never go back before the week the site is already on (earlier weeks are settled).
     floor = ((existing.get("site/state") or {}).get("data") or {}).get("week") or 1
     for w in (week - 1, week, week + 1):
-        if w < max(1, floor):
+        if w < max(1, floor) or w > playoffs.REGULAR_WEEKS:
             continue
         path = f"weeks/w{w}"
         prev = (existing.get(path) or {}).get("data") or {}
@@ -171,6 +179,16 @@ def build_docs(bot, existing: dict, now: datetime | None = None) -> dict[str, di
 
     # ---- fantasy trade analyzer player pool ---------------------------------
     docs.update(fantasy_pool.build_docs(store, season, fantasy_week, stamp))
+
+    # ---- playoff picture and bracket ---------------------------------------
+    standings = None
+    if getattr(bot, "standings_src", None):
+        try:
+            standings = bot.standings_src.standings(season)
+        except Exception as err:          # without ESPN's standings nothing is confirmed
+            log.error("standings: %s failed (%s); playoff page left as it was", bot.standings_src.name, err)
+    docs.update(playoffs.build_doc(store, season, standings, stamp, existing,
+                                   existing.get("_collections", set())))
     return docs
 
 
@@ -212,9 +230,10 @@ def load_query_files(specs: list[str]) -> dict:
     Each file holds one JSON object per line with id, data and version, as the
     artifact database's query tool saves them.
     """
-    existing = {}
+    existing = {"_collections": set()}
     for spec in specs or []:
         coll, path = spec.split("=", 1)
+        existing["_collections"].add(coll)
         with open(path) as f:
             for line in f:
                 line = line.strip()

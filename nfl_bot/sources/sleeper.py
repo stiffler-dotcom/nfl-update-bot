@@ -26,7 +26,10 @@ class SleeperSource:
 
     def current_week(self) -> tuple[int, int]:
         st = self.fetch(f"{BASE}/state/nfl")
-        return int(st["season"]), int(st["week"])
+        week = int(st["week"])
+        if st.get("season_type") == "post" and week <= 5:
+            week += 18
+        return int(st["season"]), week
 
     def players(self) -> dict:
         # ~5 MB; Sleeper asks clients to fetch it at most once a day.

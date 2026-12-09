@@ -14,6 +14,7 @@ thing**:
 | Data | Sources | Must match |
 |---|---|---|
 | Schedule and scores | ESPN, TheSportsDB | kickoff (±10 min), status, both scores |
+| Playoff seeds and clinches | ESPN standings, the bot's own standings from verified games | record, seed; clinch marks to the level both confirm |
 | Injuries / out players | official club sites (all 32), ESPN, Sleeper (any 2 of 3) | player, team, injury status |
 | Player stats (rankings + fantasy points) | ESPN box scores, Sleeper | every stat field, exactly |
 | Kicker and D/ST stats | ESPN box scores + scoring plays, Sleeper | FG made by distance (0-39, 40-49, 50+), FG/XP misses; sacks, INTs, fumble recoveries, defensive/return TDs, safeties, yards allowed |
@@ -66,6 +67,9 @@ site's shared database:
 | `site/ad`, `site/adfoot` | top and bottom ad bands, edited on the page by the owner (headline, line, https link, button, on/off) |
 | `site/state` | current fantasy week and when its lineups lock (first kickoff) |
 | `weeks/w<N>` | verified fantasy points for every player that week |
+| `site/playoffs` | playoff seeds 1-7 per conference with records and confirmed clinch marks, teams still in the hunt, and once the field is set the bracket with every verified playoff result |
+| `brackets/{uid}` | a visitor's bracket picks and Super Bowl total-points tiebreaker (written by the page; everyone can read them for the standings) |
+| `site/brk-lock` | every bracket as it stood at the first Wild Card kickoff; the standings score this copy |
 
 ### Fantasy Trade Lab
 
@@ -99,6 +103,32 @@ statuses applied. Only stat lines confirmed by two sources are used. A late
 season game whose two sources agree on the matchup but not yet on the kickoff
 time (flex scheduling) still counts for the schedule.
 
+### Playoff bracket
+
+The Playoffs page shows the official bracket and a bracket challenge.
+
+* **Official bracket:** until the regular season ends it shows the field "if
+  the season ended today". Seeds and records are shown only where two
+  independent views agree: the bot's own standings, computed from games ESPN
+  and TheSportsDB both confirmed with the NFL's tiebreaking steps (head to
+  head, division, common games, conference, strength of victory and of
+  schedule), and ESPN's standings. A seed they disagree on shows both teams as
+  tied until they match. Clinch marks (#1 seed, division, playoff spot,
+  eliminated) appear when ESPN's mark and the bot's own math both confirm
+  them. The math ignores tiebreakers, so it can lag ESPN until the last week.
+  Once week 18 is final the field is set, and playoff games (stored as weeks
+  19 Wild Card, 20 Divisional, 21 Conference, 23 Super Bowl, from ESPN and
+  TheSportsDB) fill in as they finish. After the Wild Card round the #1 seed
+  plays the lowest seed left.
+* **Bracket challenge:** visitors pick a winner for every game with the same
+  reseeding, plus a Super Bowl total-points tiebreaker. Picks save to
+  `brackets/{uid}` and can change until the first Wild Card kickoff. The first
+  sync after that kickoff copies every bracket into `site/brk-lock`, and the
+  standings score that copy, so later edits never count. Points per correct
+  pick: Wild Card 1, Divisional 2, Conference 4, Super Bowl 8. A bracket filled
+  in before the field is final is flagged if the field changes, with a button
+  to update it.
+
 `site/state`, `weeks/w<N>`, `league/config`, `teams/<id>` and `picks/p###` are
 from the earlier league version of the page; the bot still keeps `site/state`
 and `weeks/w<N>` up to date, but the page no longer reads them.
@@ -107,9 +137,10 @@ and `weeks/w<N>` up to date, but the page no longer reads them.
 
 Site: NFL Matchup Lab, artifact `4ff953d7-9d3c-450f-9f54-1b7df38ce59e`.
 
-1. Query the site database's `site`, `weeks` and `ticker` collections, saving
-   each result to a file (one JSON object per line with id, data, version).
-2. `python3 -m nfl_bot sync --query site=<site file> --query weeks=<weeks file> --query ticker=<ticker file> --out ops.json`
+1. Query the site database's `site`, `weeks`, `ticker` and `brackets`
+   collections, saving each result to a file (one JSON object per line with
+   id, data, version; an empty file for an empty collection).
+2. `python3 -m nfl_bot sync --query site=<site file> --query weeks=<weeks file> --query ticker=<ticker file> --query brackets=<brackets file> --out ops.json`
 3. Apply the writes in `ops.json` to the site database (at most 50 per call).
    Each write of an existing document carries `ifVersion`; if one is refused
    because the document changed, start again from step 1 once.
