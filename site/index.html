@@ -111,10 +111,10 @@ main{padding-top:4px!important}
    <p class="lead">Interested in advertising with us? Submit a request and our team will be in touch.</p>
    <fieldset>
     <legend>Business information</legend>
-    <label>Business / Organization Name <span class="req" aria-hidden="true">*</span><input id="rq-biz" name="business" maxlength="100" required autocomplete="organization"></label>
-    <label>Contact Name <span class="req" aria-hidden="true">*</span><input id="rq-name" name="contact" maxlength="80" required autocomplete="name"></label>
-    <label>Email Address <span class="req" aria-hidden="true">*</span><input id="rq-email" name="email" type="email" maxlength="120" required autocomplete="email"></label>
-    <label>Phone Number <span class="opt">(optional)</span><input id="rq-phone" name="phone" type="tel" maxlength="30" autocomplete="tel"></label>
+    <label><span>Business / Organization Name <span class="req" aria-hidden="true">*</span></span><input id="rq-biz" name="business" maxlength="100" required autocomplete="organization"></label>
+    <label><span>Contact Name <span class="req" aria-hidden="true">*</span></span><input id="rq-name" name="contact" maxlength="80" required autocomplete="name"></label>
+    <label><span>Email Address <span class="req" aria-hidden="true">*</span></span><input id="rq-email" name="email" type="email" maxlength="120" required autocomplete="email"></label>
+    <label><span>Phone Number <span class="opt">(optional)</span></span><input id="rq-phone" name="phone" type="tel" maxlength="30" autocomplete="tel"></label>
    </fieldset>
    <p class="mm" id="rq-m" role="status"></p>
    <div class="acts"><button type="button" id="rq-x">Cancel</button><button type="submit" class="pri" id="rq-go">Submit request</button></div>
@@ -1288,6 +1288,7 @@ document.addEventListener('click',function(e){var t=e.target.closest&&e.target.c
  else if(t.dataset.rqdone){var r=ADREQ.all.filter(function(x){return x.id===t.dataset.rqdone})[0];if(r)S.db.doc('adreq/'+r.id).update({status:r.status==='done'?'new':'done'}).catch(function(){})}
  else if(t.dataset.rqdel){if(confirm('Delete this request?'))S.db.doc('adreq/'+t.dataset.rqdel).delete().catch(function(){})}});
 $('rq-x').addEventListener('click',ADREQ.close);
+$('rq-form').addEventListener('input',function(e){if($('rq-m').classList.contains('err')){$('rq-m').textContent='';$('rq-m').className='mm'}e.target.removeAttribute('aria-invalid')});
 $('adreq').addEventListener('click',function(e){if(e.target===this)ADREQ.close()});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('adreq').hidden)ADREQ.close()});
 $('rq-form').addEventListener('submit',function(e){e.preventDefault();var m=$('rq-m'),bad=null;
