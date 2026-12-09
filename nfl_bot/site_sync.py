@@ -80,8 +80,10 @@ def build_docs(bot, existing: dict, now: datetime | None = None) -> dict[str, di
 
     # ---- fantasy weeks (lock + reset) ------------------------------------
     fantasy_week = None
+    # Never go back before the week the site is already on (earlier weeks are settled).
+    floor = ((existing.get("site/state") or {}).get("data") or {}).get("week") or 1
     for w in (week - 1, week, week + 1):
-        if w < 1:
+        if w < max(1, floor):
             continue
         path = f"weeks/w{w}"
         prev = (existing.get(path) or {}).get("data") or {}
@@ -157,9 +159,30 @@ def build_docs(bot, existing: dict, now: datetime | None = None) -> dict[str, di
     return docs
 
 
+_VOLATILE = {"updatedAt", "lockedAt", "verified_at"}
+
+
+def _norm(v):
+    """Drop timestamps and treat 52.0 and 52 alike (the database stores whole floats as ints)."""
+    if isinstance(v, dict):
+        return {k: _norm(x) for k, x in v.items() if k not in _VOLATILE}
+    if isinstance(v, list):
+        return [_norm(x) for x in v]
+    if isinstance(v, float) and v.is_integer():
+        return int(v)
+    return v
+
+
+def _same(a: dict, b: dict) -> bool:
+    return json.dumps(_norm(a or {}), sort_keys=True) == json.dumps(_norm(b or {}), sort_keys=True)
+
+
 def to_ops(docs: dict[str, dict], existing: dict) -> list[dict]:
     ops = []
     for path, data in docs.items():
+        prev = existing.get(path)
+        if prev and _same(prev.get("data"), data):
+            continue                      # nothing new: leave the document alone
         op = {"op": "set", "path": path, "data": data}
         ver = (existing.get(path) or {}).get("version")
         if ver:
@@ -168,8 +191,28 @@ def to_ops(docs: dict[str, dict], existing: dict) -> list[dict]:
     return ops
 
 
-def run_sync(bot, existing_path: str | None, out_path: str) -> list[dict]:
+def load_query_files(specs: list[str]) -> dict:
+    """Read saved database query results, given as COLLECTION=FILE.
+
+    Each file holds one JSON object per line with id, data and version, as the
+    artifact database's query tool saves them.
+    """
+    existing = {}
+    for spec in specs or []:
+        coll, path = spec.split("=", 1)
+        with open(path) as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                row = json.loads(line)
+                existing[f"{coll}/{row['id']}"] = {"version": row.get("version"), "data": row.get("data") or {}}
+    return existing
+
+
+def run_sync(bot, existing_path: str | None, out_path: str, query_files: list[str] | None = None) -> list[dict]:
     existing = json.load(open(existing_path)) if existing_path else {}
+    existing.update(load_query_files(query_files))
     docs = build_docs(bot, existing)
     ops = to_ops(docs, existing)
     with open(out_path, "w") as f:

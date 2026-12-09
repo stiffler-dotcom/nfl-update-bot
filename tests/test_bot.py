@@ -233,9 +233,26 @@ class SiteSync(unittest.TestCase):
             self.assertNotIn("weeks/w13", docs2)
             self.assertEqual(docs2["weeks/w14"]["points"]["CHI:jordan hale"], 99.0)
             ops = site_sync.to_ops(docs2, existing)
+            self.assertNotIn("weeks/w14", [o["path"] for o in ops])   # unchanged: no write
+            existing["weeks/w14"]["data"] = dict(existing["weeks/w14"]["data"], gamesFinal=-1)
+            ops = site_sync.to_ops(docs2, existing)
             self.assertEqual([o.get("ifVersion") for o in ops if o["path"] == "weeks/w14"], [2])
 
     def test_key_matches_site(self):
         from nfl_bot.site_sync import player_key
         self.assertEqual(player_key("JAX", "Kyle Pitts Sr."), "JAX:kyle pitts")
         self.assertEqual(player_key("CHI", "D'Andre Swift"), "CHI:dandre swift")
+
+
+class SyncInputs(unittest.TestCase):
+    def test_query_files_and_unchanged_docs(self):
+        from nfl_bot import site_sync
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "weeks.txt"
+            f.write_text('{"notice":"x","data":{"week":14,"status":"live","points":{},"updatedAt":"a"},"id":"w14","version":3}\n')
+            ex = site_sync.load_query_files([f"weeks={f}"])
+            self.assertEqual(ex["weeks/w14"]["version"], 3)
+            same = {"weeks/w14": {"week": 14, "status": "live", "points": {}, "updatedAt": "b"}}
+            self.assertEqual(site_sync.to_ops(same, ex), [])
+            changed = {"weeks/w14": {"week": 14, "status": "live", "points": {"CHI:x y": 5.0}, "updatedAt": "b"}}
+            self.assertEqual(site_sync.to_ops(changed, ex)[0]["ifVersion"], 3)

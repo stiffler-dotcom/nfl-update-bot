@@ -6,7 +6,7 @@
   python -m nfl_bot run        keep running: daily 9:00 ET, weekly Tue, live scores every 5 min
   python -m nfl_bot status     show what is held back and why
   python -m nfl_bot demo       run the whole pipeline on built-in sample data (no network)
-  python -m nfl_bot sync --existing existing.json --out ops.json
+  python -m nfl_bot sync --query site=site.txt --query weeks=weeks.txt --out ops.json
                                build the website's database writes (see site_sync.py)
 """
 from __future__ import annotations
@@ -221,6 +221,8 @@ def main(argv=None) -> int:
     ap.add_argument("--season", type=int)
     ap.add_argument("--week", type=int)
     ap.add_argument("--existing", help="sync: JSON of current site docs {path: {version, data}}")
+    ap.add_argument("--query", action="append", metavar="COLLECTION=FILE",
+                    help="sync: saved database query results, e.g. site=site.txt weeks=weeks.txt")
     ap.add_argument("--out", default="site_ops.json", help="sync: where to write the database writes")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args(argv)
@@ -244,7 +246,7 @@ def main(argv=None) -> int:
         bot.run_forever()
     elif args.command == "sync":
         from .site_sync import run_sync
-        ops = run_sync(bot, args.existing, args.out)
+        ops = run_sync(bot, args.existing, args.out, args.query)
         print(f"{len(ops)} database write(s) -> {args.out}")
     elif args.command == "status":
         held = bot.store.held()

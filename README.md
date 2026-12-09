@@ -68,13 +68,17 @@ kickoff and carry over until changed.
 
 ### Sync procedure (what the scheduled job does)
 
-1. Read the current `site/state`, `site/ticker`, `site/rankings` and the
-   `weeks/w<N>` docs for the current week ±1, and save them as
-   `existing.json`: `{"<path>": {"version": <n>, "data": {...}}}`.
-2. `python3 -m nfl_bot sync --existing existing.json --out ops.json`
-3. Apply `ops.json` to the site's database. Each op carries `ifVersion` for
-   documents that already exist; if one is refused because the document
-   changed, read it again and rerun from step 1.
+Site: NFL Matchup Lab, artifact `4ff953d7-9d3c-450f-9f54-1b7df38ce59e`.
+
+1. Query the site database's `site` and `weeks` collections, saving each result
+   to a file (one JSON object per line with id, data, version).
+2. `python3 -m nfl_bot sync --query site=<site file> --query weeks=<weeks file> --out ops.json`
+3. Apply the writes in `ops.json` to the site database (at most 50 per call).
+   Each write of an existing document carries `ifVersion`; if one is refused
+   because the document changed, start again from step 1 once.
+
+Unchanged documents are skipped, finished weeks are never rewritten, and points
+already written are never changed.
 
 ## Schedule
 
