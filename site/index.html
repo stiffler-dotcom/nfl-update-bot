@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NFL Matchup Lab</title>
-<meta name="claude:search" content="An interactive NFL matchup tool covering all 32 teams, plus a fantasy football league with a live snake draft, saved rosters, weekly lineups that lock at kickoff and a season running total from verified stats, a Chicago Bears update bar with scores, injuries and upcoming games, and weekly team power rankings with an NFC North view of rank history and player rankings for the Bears, Lions, Packers and Vikings. Tap two team helmets to see a win probability, projected yards for each team's QB, RB, TE and top two WR based on their last five games, a breakout and MVP report, and a defense report on sacks and yards allowed. Looks like a clean fantasy football and game-prediction dashboard.">
+<meta name="claude:search" content="An interactive NFL matchup tool covering all 32 teams, plus a fantasy football league with a live snake draft, saved rosters, weekly lineups that lock at kickoff and a season running total from verified stats, a Chicago Bears update bar with scores, injuries and upcoming games, and a sponsored ad band under the update bar, and weekly team power rankings with an NFC North view of rank history and player rankings for the Bears, Lions, Packers and Vikings. Tap two team helmets to see a win probability, projected yards for each team's QB, RB, TE and top two WR based on their last five games, a breakout and MVP report, and a defense report on sacks and yards allowed. Looks like a clean fantasy football and game-prediction dashboard.">
 <style>
 :root{color-scheme:light dark;--bg:#FAF9F6;--text-primary:#1B1B1B;--text-secondary:#555;--text-muted:#7A7A7A;--text-danger:#B3261E;--border-strong:rgba(0,0,0,.28);--bg-neutral:rgba(0,0,0,.05);--font-sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 @media(prefers-color-scheme:dark){:root{--bg:#161616;--text-primary:#F2F2F2;--text-secondary:#B5B5B5;--text-muted:#8E8E8E;--text-danger:#FF8A80;--border-strong:rgba(255,255,255,.3);--bg-neutral:rgba(255,255,255,.08)}}
@@ -17,18 +17,59 @@ button:disabled{opacity:.4;cursor:default}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .ubar{position:sticky;top:0;z-index:5;background:#0B1F3A;color:#fff;overflow:hidden;white-space:nowrap;border-bottom:3px solid #E8601C}
 .utrack{display:inline-block;padding:10px 0;animation:uscroll 60s linear infinite}
-.ubar:hover .utrack{animation-play-state:paused}
+@media (hover:hover){.ubar:hover .utrack{animation-play-state:paused}}
+.ubar.paused .utrack{animation-play-state:paused}
+.ubar{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ubar.paused::after{content:'Paused \00b7  tap to resume';position:absolute;right:0;top:0;bottom:0;display:flex;align-items:center;padding:0 12px 0 24px;font-size:12px;font-weight:600;background:linear-gradient(90deg,transparent,#0B1F3A 18px)}
 @keyframes uscroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
 .ui{margin:0 22px;font-size:14px}.ui b{font-size:11px;font-weight:600;letter-spacing:.04em;padding:2px 6px;border-radius:3px;margin-right:6px;background:#36435c}
 .ui i{font-style:normal;font-size:11px;color:#a9b6cc;margin-left:8px}
 .ui-score b{background:#1e7d3a}.ui-missing b{background:#b3261e}.ui-injury b{background:#b85c00}.ui-upcoming b{background:#1a5fc4}.ui-ranking b{background:#E8601C}
+/* Ad band: pinned under the update bar while the title is on screen, then leaves with the title's bottom edge. */
+.hero{position:relative}
+.adband{position:sticky;top:var(--ubar-h,0px);z-index:4;background:light-dark(#EEE8DD,#24211C);border-bottom:1px solid var(--border-strong)}
+.ad-in{max-width:1100px;margin:0 auto;min-height:52px;display:flex;align-items:center;gap:12px;padding:6px 16px;box-sizing:border-box}
+.ad-tag{flex:none;font-size:11px;color:var(--text-muted);border:0.5px solid var(--border-strong);border-radius:4px;padding:1px 6px}
+.ad-copy{flex:1;min-width:0;display:flex;gap:10px;align-items:baseline;white-space:nowrap;overflow:hidden}
+.ad-copy b{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.ad-copy span{font-size:14px;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis}
+.ad-cta{flex:none;font-size:14px;font-weight:600;color:#fff;background:#0B1F3A;border-radius:8px;padding:7px 14px;text-decoration:none}
+.ad-edit{flex:none;font-size:12px;padding:4px 10px}
+.ad-form{max-width:1100px;margin:0 auto;padding:4px 16px 12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;box-sizing:border-box}
+.ad-form[hidden]{display:none}
+.ad-form label{font-size:12px;color:var(--text-secondary);display:flex;flex-direction:column;gap:2px}
+.ad-form input:not([type=checkbox]){font:inherit;font-size:16px;color:var(--text-primary);background:var(--bg);border:0.5px solid var(--border-strong);border-radius:8px;padding:6px 8px}
+.ad-form .af-on{flex-direction:row;align-items:center;gap:6px}
+.hero-in{max-width:760px;margin:0 auto;padding:20px 16px 0}
+.hero-in h1{margin:0}
+main{padding-top:4px!important}
+@media(max-width:600px){.ad-copy span{display:none}.ad-form{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-color-scheme:dark){.ad-cta{background:#E8601C}}
 @media (prefers-reduced-motion:reduce){.ubar{white-space:normal}.utrack{animation:none;padding:8px 12px}.utrack>span[aria-hidden]{display:none}}
 </style>
 </head>
 <body>
-<div id="ubar" class="ubar" style="display:none" aria-label="Bears update bar, verified by two sources"><div class="utrack" id="utrack"></div></div>
+<div id="ubar" class="ubar" style="display:none" role="button" tabindex="0" aria-pressed="false" aria-label="Bears update bar, verified by two sources. Tap to pause or resume"><div class="utrack" id="utrack"></div></div>
+<header class="hero">
+<aside id="adband" class="adband" aria-label="Advertisement">
+ <div class="ad-in">
+  <span class="ad-tag">Sponsored</span>
+  <div class="ad-copy"><b id="ad-h">Your ad here</b><span id="ad-b">Reach Bears and NFC North fans every week.</span></div>
+  <a id="ad-cta" class="ad-cta" href="#" target="_blank" rel="noopener sponsored" style="display:none"></a>
+  <button id="ad-edit" class="ad-edit" type="button" style="display:none">Edit ad</button>
+ </div>
+ <form id="ad-form" class="ad-form" hidden>
+  <label>Headline <input id="af-h" maxlength="60" required></label>
+  <label>Line <input id="af-b" maxlength="110"></label>
+  <label>Link (https://) <input id="af-u" type="url" maxlength="300" placeholder="https://"></label>
+  <label>Button <input id="af-c" maxlength="20" placeholder="Learn more"></label>
+  <label class="af-on"><input id="af-on" type="checkbox" checked> Show ad space</label>
+  <div><button type="submit" class="pri">Save ad</button> <button type="button" id="af-x">Cancel</button> <span id="af-m" class="sm"></span></div>
+ </form>
+</aside>
+<div class="hero-in"><h1>NFL Matchup Lab</h1></div>
+</header>
 <main>
-<h1>NFL Matchup Lab</h1>
 <p style="margin:0 0 12px;font-size:14px;color:var(--text-secondary)">Win probability, projected yards and breakout picks for any two teams, built from each team's last five games.</p>
 <div style="display:flex;gap:8px;margin:0 0 16px" role="tablist"><button id="nv-m" role="tab">Matchups</button><button id="nv-f" role="tab">Fantasy</button><button id="nv-r" role="tab">Rankings</button></div>
 <div id="v-match">
@@ -985,6 +1026,33 @@ function renderRank(d){
  $('rk-pl').innerHTML=rows.length?'<div class="scroll"><table class="rt"><tr><th>#</th><th>Player</th>'+(RK.tab==='DIV'?'<th>Team</th>':'')+'<th>Pos</th><th class="n">Week pts</th><th class="n">Season</th><th class="n">Move</th></tr>'+rows.map(function(p){return '<tr'+(p.team==='CHI'&&RK.tab==='DIV'?' class="me"':'')+'><td>'+esc(p.rank)+'</td><td>'+esc(p.player)+'</td>'+(RK.tab==='DIV'?'<td>'+esc(p.team)+'</td>':'')+'<td>'+esc(p.pos)+'</td><td class="n">'+f1(p.pts)+'</td><td class="n">'+f1(p.season)+'</td><td class="n">'+move(p.rank,p.prev)+'</td></tr>'}).join('')+'</table></div>':'No verified player stats for this week yet.';
 }
 
+/* ---------- ad space ---------- */
+var AD={d:null};
+function safeUrl(u){u=String(u||'').trim();return /^https:\/\/[^\s]+$/i.test(u)?u:''}
+function renderAd(){
+ var d=AD.d||{},band=$('adband'),on=d.enabled!==false;
+ band.style.display=(on||S.owner)?'':'none';
+ band.style.opacity=on?'':'0.6';
+ $('ad-h').textContent=d.headline||'Your ad here';
+ $('ad-b').textContent=d.body!=null?d.body:'Reach Bears and NFC North fans every week.';
+ var u=safeUrl(d.url),c=$('ad-cta');
+ if(u){c.href=u;c.textContent=d.cta||'Learn more';c.style.display=''}else{c.removeAttribute('href');c.style.display='none'}
+ $('ad-edit').style.display=S.owner&&S.db?'':'none';
+}
+$('ad-edit').addEventListener('click',function(){var d=AD.d||{},f=$('ad-form');f.hidden=!f.hidden;
+ $('af-h').value=d.headline||'';$('af-b').value=d.body||'';$('af-u').value=d.url||'';$('af-c').value=d.cta||'';$('af-on').checked=d.enabled!==false;$('af-m').textContent='';if(!f.hidden)$('af-h').focus()});
+$('af-x').addEventListener('click',function(){$('ad-form').hidden=true});
+$('ad-form').addEventListener('submit',function(e){e.preventDefault();
+ var url=$('af-u').value.trim();if(url&&!safeUrl(url)){$('af-m').textContent='The link must start with https://';return}
+ var data={headline:$('af-h').value.trim().slice(0,60),body:$('af-b').value.trim().slice(0,110),url:url,cta:$('af-c').value.trim().slice(0,20),enabled:$('af-on').checked,updatedAt:new Date().toISOString()};
+ S.db.doc('site/ad').set(data).then(function(){$('ad-form').hidden=true;msg('Ad saved.')}).catch(function(err){$('af-m').textContent='Not saved: '+(err&&err.message||err)});
+});
+// Keep the ad band just under the update bar, whatever the bar's height.
+(function(){var bar=$('ubar');function tog(e){if(e.target.closest&&e.target.closest('a'))return;var on=bar.classList.toggle('paused');bar.setAttribute('aria-pressed',on?'true':'false')}bar.addEventListener('click',tog);bar.addEventListener('keydown',function(e){if(e.key===' '||e.key==='Enter'){e.preventDefault();tog(e)}})})();
+(function(){var bar=$('ubar'),set=function(){document.documentElement.style.setProperty('--ubar-h',(bar.style.display==='none'?0:bar.offsetHeight)+'px')};
+ if(window.ResizeObserver){var ro=new ResizeObserver(set);ro.observe(bar)}new MutationObserver(set).observe(bar,{attributes:true,attributeFilter:['style']});set()})();
+renderAd();
+
 /* ---------- connect ---------- */
 var tmo=setTimeout(function(){if(!S.db)msg('The league needs a signed-in claude.ai account with access to this page. Matchups still work without it.')},10000);
 Promise.all([window.claude?claude.use('db'):null,window.claude?claude.use('user'):null]).then(function(r){
@@ -993,6 +1061,8 @@ Promise.all([window.claude?claude.use('db'):null,window.claude?claude.use('user'
  S.db=db;S.user=user;
  return Promise.all([user?user.id():null,user?user.isOwner():false]).then(function(x){S.me=x[0];S.owner=!!x[1];
   db.doc('site/ticker').onSnapshot(function(s){renderBar(s.exists?s.data():null)},function(){});
+  db.doc('site/ad').onSnapshot(function(s){AD.d=s.exists?s.data():null;renderAd()},function(){});
+  renderAd();
   db.doc('site/rankings').onSnapshot(function(s){if(s.exists)renderRank(s.data())},function(){});
   db.doc('site/state').onSnapshot(function(s){S.state=s.exists?s.data():null;render()},function(){});
   db.doc('league/config').onSnapshot(function(s){S.league=s.exists?s.data():null;render()},function(){});
