@@ -159,9 +159,6 @@ main{padding-top:4px!important}
 .wp-bar i{display:block;height:100%;transition:width .5s ease}
 .wp-bar i+i{box-shadow:inset 2px 0 0 var(--bg)}
 .wp-mk{position:absolute;top:-1px;bottom:-1px;width:2px;margin-left:-1px;background:var(--text-primary);border-radius:1px}
-.wp-sw{display:inline-flex;border:1px solid var(--border-strong);border-radius:8px;overflow:hidden;margin-left:auto}
-.wp-sw button{border:0;border-radius:0;font-size:12px;padding:4px 10px}
-.wp-sw button[aria-pressed=true]{background:var(--text-primary);color:var(--bg);font-weight:600}
 .wp-q{display:flex;gap:6px;justify-content:center;margin-top:8px}
 .wp-q button{font-size:12px;padding:3px 0;width:44px;border-radius:999px;font-weight:600}
 .wp-q button[aria-pressed=true]{background:var(--text-primary);color:var(--bg);border-color:var(--text-primary)}
@@ -1756,7 +1753,6 @@ function wkTeam(t,sc,lo,ball){
  return '<div class="gm-t">'+(T[tk(t)]?helmet(tk(t),92,WK.doc&&WK.doc.rec&&WK.doc.rec[t]):'')+'<div class="gm-n">'+esc(wkName(t))+(ball?'<span class="ball" role="img" aria-label="has the ball"></span>':'')+'</div>'+
   (sc==null?'':'<div class="gm-sc'+(lo?' lo':'')+'">'+sc+'</div>')+'</div>';
 }
-var WPM=(function(){try{return localStorage.getItem('nml-wp')==='pre'?'pre':'live'}catch(e){return 'live'}})();
 function wpFmt(x){return x>0&&x<1?'<1%':x<100&&x>99?'>99%':Math.round(x)+'%'}
 // The two sides always add up to 100: round the home side, give the away side the rest.
 function wpPair(aw){var a=wpFmt(aw);if(/[<>]/.test(a))return [a,wpFmt(100-aw)];var h=Math.round(100-aw);return [(100-h)+'%',h+'%']}   // rounds the home side first, as the Matchups tab does
@@ -1779,7 +1775,7 @@ function wkWin(g){
  if(q)return wkWinQ(g,M,q);
  if(done&&g.as!=null)now=g.hs>g.as?100:g.hs<g.as?0:50;
  else if(on&&g.as!=null&&g.rem!=null)now=winLive(M,g.hs-g.as,g.rem,g.pos===g.h?1:g.pos===g.a?-1:0,g.rz);
- var useLive=WPM==='live'&&(on||done)&&now!=null,hw=useLive?now:pre;
+ var useLive=(on||done)&&now!=null,hw=useLive?now:pre;
  if(hw==null)return '';
  var aw=100-hw,c=wpColors(g.a,g.h);
  var kind=useLive?(done?'Final':'Live'):'Pre-kickoff';
@@ -1855,8 +1851,7 @@ function renderWeek(){
  gs.forEach(function(g){n[g.st==='in'?'in':g.st==='post'?'post':'pre']++});
  $('wk-sum').innerHTML='<b style="color:var(--text-primary);font-size:15px">'+esc(d.label||('Week '+d.week))+'</b>'+
   (n.in?'<span class="wk-pill">'+n.in+' LIVE</span>':'<span class="wk-pill off">NO GAMES ON NOW</span>')+
-  '<span>'+n.post+' final \u00b7 '+n.pre+' upcoming</span><span id="wk-ago">Updated '+wkAgo(d.updatedAt)+'</span>'+
-  '<span class="wp-sw" role="group" aria-label="Win chance to show"><button type="button" data-wpm="live" aria-pressed="'+(WPM==='live')+'">Live win %</button><button type="button" data-wpm="pre" aria-pressed="'+(WPM==='pre')+'">Pre-kickoff</button></span>';
+  '<span>'+n.post+' final \u00b7 '+n.pre+' upcoming</span><span id="wk-ago">Updated '+wkAgo(d.updatedAt)+'</span>';
  // Grouped by day, each day in kickoff order; games still waiting for a kickoff time go last.
  gs.sort(function(x,y){var tx=wkTime(x.k,x.kv).time==='Time to be set',ty=wkTime(y.k,y.kv).time==='Time to be set';
   return tx!==ty?(tx?1:-1):x.k<y.k?-1:x.k>y.k?1:x.a<y.a?-1:x.a>y.a?1:0});
@@ -1867,7 +1862,6 @@ function renderWeek(){
 }
 $('wk-games').addEventListener('click',function(e){var b=e.target.closest('[data-q]');if(!b)return;var id=b.dataset.g,n=+b.dataset.q;
  if(WQ[id]===n)delete WQ[id];else WQ[id]=n;renderWeek();var f=document.querySelector('#wk-games [data-g="'+id+'"][data-q="'+n+'"]');if(f)f.focus()});
-$('wk-sum').addEventListener('click',function(e){var b=e.target.closest('[data-wpm]');if(!b)return;WPM=b.dataset.wpm;try{localStorage.setItem('nml-wp',WPM)}catch(x){}renderWeek()});
 setInterval(function(){var e=$('wk-ago');if(e&&WK.doc)e.textContent='Updated '+wkAgo(WK.doc.updatedAt)},30000);
 
 /* ---------- connect ---------- */

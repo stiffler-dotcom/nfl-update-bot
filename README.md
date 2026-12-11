@@ -178,8 +178,8 @@ game therefore shows the same pre-kickoff number on both pages. Once it starts,
 the live number applies the same curve to the home lead plus the share of the
 pre-game spread still to play, with the curve tightening as time runs out; the
 ball is worth 1 point (3 in the red zone). The bot sends the seconds left
-(`rem`) with each live game. A toggle switches every game between the live and
-pre-kickoff numbers; in live mode a line on the bar marks the pre-kickoff split.
+(`rem`) with each live game. Started and final games show the live (or final)
+number, with the pre-kickoff split for both teams under the bar and marked on it.
 
 Kickoff times and final scores follow the two-source rule. Live scores and play
 text come from ESPN while a game is on (TheSportsDB's free feed has no in-game
