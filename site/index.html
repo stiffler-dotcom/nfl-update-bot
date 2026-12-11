@@ -137,6 +137,7 @@ main{padding-top:4px!important}
 .gm.live .gm-st::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#1e7d3a;margin-right:6px;vertical-align:1px;animation:wkpulse 1.6s ease-in-out infinite}
 @keyframes wkpulse{50%{opacity:.25}}
 @media(prefers-color-scheme:dark){.gm.live{border-color:#4caf6a}.gm.live .gm-st{color:#6fd08c}.gm.live .gm-st::before{background:#6fd08c}.wk-pill{background:#2e8b4a}}
+.gm-kt{font-weight:400;color:var(--text-muted)}
 .gm-src{font-size:11px;color:var(--text-muted);white-space:nowrap}
 .gm-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:start;gap:4px;margin-top:4px}
 .gm-t{display:flex;flex-direction:column;align-items:center;min-width:0;text-align:center}
@@ -1707,15 +1708,16 @@ function wkTeam(t,sc,lo,ball){
 function wkCard(g){
  var on=g.st==='in',done=g.st==='post',started=on||done,tm=wkTime(g.k,g.kv);
  var st=on?(g.q||'Live'):done?(g.q||'Final'):g.st==='ppd'?'Postponed':tm.time;
+ var kt=started&&tm.time!=='Time to be set'?' <span class="gm-kt">\u00b7 '+esc(tm.time)+' kickoff</span>':'';
  var src=started?(g.v?'\u2713 2 sources':'ESPN live'):(g.tv?esc(g.tv):'');
  var aLo=done&&g.as<g.hs,hLo=done&&g.hs<g.as;
  var lab=wkName(g.a)+' at '+wkName(g.h)+(started&&g.as!=null?', '+g.as+' to '+g.hs:'')+', '+st;
- var h='<article class="gm'+(on?' live':'')+'" aria-label="'+esc(lab)+'"><div class="gm-top"><span class="gm-st">'+esc(st)+'</span><span class="gm-src">'+src+'</span></div>'+
+ var h='<article class="gm'+(on?' live':'')+'" aria-label="'+esc(lab)+'"><div class="gm-top"><span><span class="gm-st">'+esc(st)+'</span>'+kt+'</span><span class="gm-src">'+src+'</span></div>'+
   '<div class="gm-row">'+wkTeam(g.a,started?g.as:null,aLo,on&&g.pos===g.a)+'<div class="gm-mid">'+(started?'':'at')+'</div>'+wkTeam(g.h,started?g.hs:null,hLo,on&&g.pos===g.h)+'</div>';
  if(on&&(g.pos||g.dd))h+='<div class="gm-sit">'+(g.pos?esc(wkName(g.pos))+' ball':'')+(g.pos&&g.dd?' \u00b7 ':'')+esc(g.dd||'')+(g.rz?' \u00b7 <span class="rz">Red zone</span>':'')+'</div>';
  if(started&&g.last)h+='<div class="gm-last"><b>'+(g.lk==='score'?'Last score':'Latest play')+'</b>'+esc(g.last)+'</div>';
  else if(on)h+='<div class="gm-last"><b>Latest play</b><span class="sm">Waiting for the first play description.</span></div>';
- if(!started&&g.st!=='ppd')h+='<div class="gm-pre">Kicks off '+esc(tm.day)+(g.tv?' on '+esc(g.tv):'')+'</div>';
+ if(!started&&g.st!=='ppd')h+='<div class="gm-pre">Kicks off '+esc(tm.time==='Time to be set'?tm.day+', time to be set':tm.time)+(g.tv?' on '+esc(g.tv):'')+'</div>';
  return h+'</article>';
 }
 function renderWeek(){
@@ -1726,13 +1728,12 @@ function renderWeek(){
  $('wk-sum').innerHTML='<b style="color:var(--text-primary);font-size:15px">'+esc(d.label||('Week '+d.week))+'</b>'+
   (n.in?'<span class="wk-pill">'+n.in+' LIVE</span>':'<span class="wk-pill off">NO GAMES ON NOW</span>')+
   '<span>'+n.post+' final \u00b7 '+n.pre+' upcoming</span><span id="wk-ago">Updated '+wkAgo(d.updatedAt)+'</span>';
- // Live games first, then by kickoff; each kickoff slot gets a heading.
- var live=gs.filter(function(g){return g.st==='in'}),rest=gs.filter(function(g){return g.st!=='in'});
- var html='';
- if(live.length)html+='<h2 class="wk-slot">Live now</h2><div class="wk-grid">'+live.map(wkCard).join('')+'</div>';
- var slots=[],by={};
- rest.forEach(function(g){var t=wkTime(g.k,g.kv),key=t.day+' \u00b7 '+t.time;if(t.time==='Time to be set')key=t.day.split(',')[0]==='Time to be set'?t.day:'Time to be set';if(!by[key]){by[key]=[];slots.push(key)}by[key].push(g)});
- slots.forEach(function(k){html+='<h2 class="wk-slot">'+esc(k)+'</h2><div class="wk-grid">'+by[k].map(wkCard).join('')+'</div>'});
+ // Grouped by day, each day in kickoff order; games still waiting for a kickoff time go last.
+ gs.sort(function(x,y){var tx=wkTime(x.k,x.kv).time==='Time to be set',ty=wkTime(y.k,y.kv).time==='Time to be set';
+  return tx!==ty?(tx?1:-1):x.k<y.k?-1:x.k>y.k?1:x.a<y.a?-1:x.a>y.a?1:0});
+ var html='',days=[],by={};
+ gs.forEach(function(g){var t=wkTime(g.k,g.kv),key=t.time==='Time to be set'?'Kickoff time to be set':t.day;if(!by[key]){by[key]=[];days.push(key)}by[key].push(g)});
+ days.forEach(function(k){html+='<h2 class="wk-slot">'+esc(k)+'</h2><div class="wk-grid">'+by[k].map(wkCard).join('')+'</div>'});
  box.innerHTML=html;
 }
 setInterval(function(){var e=$('wk-ago');if(e&&WK.doc)e.textContent='Updated '+wkAgo(WK.doc.updatedAt)},30000);

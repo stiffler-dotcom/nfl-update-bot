@@ -147,10 +147,10 @@ and `weeks/w<N>` up to date, but the page no longer reads them.
 ### This Week (front page)
 
 The site opens on This Week: every game of the current week grouped by
-kickoff, each shown with the two teams' helmets and names. Once a game starts,
+day and listed in kickoff order, each shown with the two teams' helmets and names. Once a game starts,
 the score appears under each helmet, with the clock, who has the ball, down and
 distance, and a one-line description of the latest play; final games show the
-last scoring play. Live games are listed first.
+last scoring play. Live games are outlined in green.
 
 Kickoff times and final scores follow the two-source rule. Live scores and play
 text come from ESPN while a game is on (TheSportsDB's free feed has no in-game
