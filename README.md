@@ -208,10 +208,11 @@ Site: NFL Matchup Lab, artifact `4ff953d7-9d3c-450f-9f54-1b7df38ce59e`.
 Unchanged documents are skipped, finished weeks are never rewritten, and points
 already written are never changed.
 
-Each final game has a **Q1 Q2 Q3 Q4** row. Picking a quarter changes only the win
-bar and its two numbers to the chance at the end of that quarter: the same model as
-the live number (the score after the quarter and the time left, no possession). The
-kickoff split for both teams stays under the bar. Picking the same quarter again goes
+Each final game has a **Q2 Q3 Q4** row. Picking a quarter changes only the win bar
+and its two numbers to the chance at the start of that quarter: the same model as the
+live number (the score when the quarter began and the time left, no possession). There's
+no Q1 button: the start of Q1 is kickoff, and the kickoff split for both teams always
+stays under the bar. Picking the same quarter again goes
 back to the final view. The quarter scores come from ESPN's line score and are kept only
 when they add up to the final score that the official club site and the other sources
 verified; otherwise the row isn't shown.

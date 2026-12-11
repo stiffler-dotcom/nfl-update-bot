@@ -1763,11 +1763,12 @@ function wpColors(a,h){
  if(d<120)ch=H.s||ch;                       // two dark navies: use the home team's second color
  return [ca,ch];
 }
-// Quarter picked on each final card (game id -> 1-4); none = the card's usual view.
+// Quarter picked on each final card (game id -> 2-4); none = the card's usual view.
 var WQ={};
 function qSum(row,n){var t=0;for(var i=0;i<n;i++)t+=row[i]||0;return t}
-// Home side's chance at the end of quarter n, from the same model as the live number.
-function wkQuarter(M,g,n){return winLive(M,qSum(g.ls[1],n)-qSum(g.ls[0],n),(4-n)*900,0,0)}
+// Home side's chance at the start of quarter q (the score after q-1 quarters), from the same
+// model as the live number. Q1's start is kickoff, already shown under the bar, so there's no Q1 button.
+function wkQuarter(M,g,q){var n=q-1;return winLive(M,qSum(g.ls[1],n)-qSum(g.ls[0],n),(4-n)*900,0,0)}
 function wkWin(g){
  var on=g.st==='in',done=g.st==='post',ka=tk(g.a),kh=tk(g.h);
  if(!T[ka]||!T[kh])return '';
@@ -1788,15 +1789,15 @@ function wkWin(g){
 }
 function wkQBtns(g){
  if(g.st!=='post'||!g.ls)return '';
- var h='<div class="wp-q" role="group" aria-label="Win chance at the end of each quarter">';
- for(var n=1;n<=4;n++)h+='<button type="button" data-g="'+esc(g.id)+'" data-q="'+n+'" aria-pressed="'+(WQ[g.id]===n)+'" title="Win chance at the end of Q'+n+'">Q'+n+'</button>';
+ var h='<div class="wp-q" role="group" aria-label="Win chance at the start of each quarter">';
+ for(var n=2;n<=4;n++)h+='<button type="button" data-g="'+esc(g.id)+'" data-q="'+n+'" aria-pressed="'+(WQ[g.id]===n)+'" title="Win chance at the start of Q'+n+'">Q'+n+'</button>';
  return h+'</div>';
 }
 function wkWinQ(g,M,q){
  // Same layout as the final view: only the bar and its two numbers move; the kickoff split stays below.
  var hw=wkQuarter(M,g,q),aw=100-hw,pre=M.pH,c=wpColors(g.a,g.h),P=wpPair(aw),P0=wpPair(100-pre);
- var lab='Chance to win at the end of Q'+q+': '+wkName(g.a)+' '+P[0]+', '+wkName(g.h)+' '+P[1]+'. At kickoff it was '+wkName(g.a)+' '+P0[0]+', '+wkName(g.h)+' '+P0[1];
- return '<div class="wp" role="img" aria-label="'+esc(lab)+'"><div class="wp-lbl"><span>'+P[0]+'</span><span class="wp-k">Win chance \u00b7 End of Q'+q+'</span><span>'+P[1]+'</span></div>'+
+ var lab='Chance to win at the start of Q'+q+': '+wkName(g.a)+' '+P[0]+', '+wkName(g.h)+' '+P[1]+'. At kickoff it was '+wkName(g.a)+' '+P0[0]+', '+wkName(g.h)+' '+P0[1];
+ return '<div class="wp" role="img" aria-label="'+esc(lab)+'"><div class="wp-lbl"><span>'+P[0]+'</span><span class="wp-k">Win chance \u00b7 Start of Q'+q+'</span><span>'+P[1]+'</span></div>'+
   '<div class="wp-bar"><i style="width:'+aw+'%;background:'+c[0]+'"></i><i style="flex:1;background:'+c[1]+'"></i><b class="wp-mk" style="left:'+(100-pre)+'%" title="Pre-kickoff"></b></div>'+
   '<div class="wp-note">Kickoff: '+esc(g.a)+' '+P0[0]+' \u00b7 '+esc(g.h)+' '+P0[1]+' (line on the bar)</div></div>';
 }
