@@ -14,6 +14,7 @@ BASE = "https://site.api.espn.com/apis/site/v2/sports/football/nfl"
 
 class ESPNSource:
     name = "ESPN"
+    tier = "secondary"
 
     def __init__(self, fetch=get_json):
         self.fetch = fetch

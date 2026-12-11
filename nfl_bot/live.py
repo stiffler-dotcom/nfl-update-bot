@@ -153,19 +153,30 @@ def last_play_from_summary(summary: dict, final: bool) -> tuple[str, str]:
 
 def build_week_doc(bot, season: int, week: int, stamp: str, existing: dict | None = None,
                    fetch=None) -> dict | None:
-    """Build site/week. Needs both game sources to answer, else returns None (page left as is)."""
-    fetch = fetch or (lambda url: bot.pairs["games"][0].fetch(url))
+    """Build site/week. Needs two game sources to answer, ESPN among them (it carries the
+    live play), else returns None (page left as is). Kickoffs and finals come from the
+    verified store (official club site first); live scores from ESPN, checked against
+    the other sources while play is on."""
+    espn = bot.source("games", "ESPN")
+    if fetch is None:
+        src = espn or next((s for s in bot.pairs["games"] if hasattr(s, "fetch")), None)
+        fetch = src.fetch if src else None
     pair = bot._fetch_both("games", lambda s: s.games(season, week))
     if not pair:
         return None
-    (_, espn_games), (_, check_games) = pair[0], pair[1]
+    got = dict(pair)
+    lead = "ESPN" if "ESPN" in got else pair[0][0]
+    espn_games = got[lead]
+    check_games = [g for n, gs in pair if n != lead for g in gs]
     try:
         raw = fetch(_scoreboard_url(season, week))
     except Exception as err:
         log.error("live: ESPN scoreboard failed (%s); front page left as it was", err)
         return None
     live = parse_live(raw)
-    check = {(g.away, g.home): g for g in check_games}
+    check: dict = {}
+    for c in check_games:
+        check.setdefault((c.away, c.home), []).append(c)
     stored = {(g["away"], g["home"]): g for g in bot.store.games(season) if g["week"] == week}
     held = {h["key"] for h in bot.store.held() if h["kind"] == "game"}
     prev_games = {(g.get("a"), g.get("h")): g for g in ((existing or {}).get("games") or [])}
@@ -191,8 +202,8 @@ def build_week_doc(bot, season: int, week: int, stamp: str, existing: dict | Non
             if verified_row and sg["status"] == FINAL and sg["home_score"] is not None:
                 rec["as"], rec["hs"], rec["v"] = sg["away_score"], sg["home_score"], 1
             else:
-                c = check.get(key)
-                if c and c.status in (IN_PROGRESS, FINAL) and (c.away_score, c.home_score) == (rec["as"], rec["hs"]):
+                if any(c.status in (IN_PROGRESS, FINAL) and (c.away_score, c.home_score) == (rec["as"], rec["hs"])
+                       for c in check.get(key, ())):
                     rec["v"] = 1
         # Play text: the scoreboard's lastPlay while live; for a final game, its last
         # scoring play (fetched once, then kept from the page's current document).

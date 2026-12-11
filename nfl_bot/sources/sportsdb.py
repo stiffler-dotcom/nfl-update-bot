@@ -18,6 +18,7 @@ _POSTPONED = {"pst", "postponed", "canc", "cancelled", "abd"}
 
 class SportsDBSource:
     name = "TheSportsDB"
+    tier = "tertiary"
 
     def __init__(self, fetch=get_json, api_key: str | None = None):
         self.fetch = fetch

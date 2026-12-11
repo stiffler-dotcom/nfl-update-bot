@@ -31,14 +31,22 @@ REGULAR_WEEKS = 18          # weeks 19-23 are the playoffs (see sources.espn)
 ET = ZoneInfo("America/New_York")
 
 
+# Source ranking: the clubs' own sites first, then ESPN (and betting lines), then the rest.
+TIER_RANK = {"primary": 0, "secondary": 1, "tertiary": 2}
+
+
+def tier_of(src) -> str:
+    return getattr(src, "tier", "tertiary")
+
+
 class Bot:
-    """Wires two independent sources to each kind of data."""
+    """Wires independent sources to each kind of data, ranked primary > secondary > tertiary."""
 
     def __init__(self, cfg: Config, store: Store, *, games_src, games_check_src,
                  injury_src, injury_check_src, stats_src, stats_check_src, week_src,
-                 extra_injury_srcs=()):
+                 extra_injury_srcs=(), extra_game_srcs=()):
         self.cfg, self.store = cfg, store
-        self.pairs = {"games": (games_src, games_check_src),
+        self.pairs = {"games": (games_src, games_check_src, *extra_game_srcs),
                       "injuries": (injury_src, injury_check_src, *extra_injury_srcs),
                       "stats": (stats_src, stats_check_src)}
         self.week_src = week_src
@@ -55,10 +63,21 @@ class Bot:
                   injury_src=espn, injury_check_src=sleeper,
                   stats_src=espn, stats_check_src=sleeper, week_src=[espn, sleeper])
         bot.standings_src = espn
+        # The official club sites are the primary source: schedule and final scores for
+        # every game, and the injury designations of the covered teams.
+        official = OfficialSiteSource(set(OFFICIAL_SITES), bot.current_week)
+        bot.pairs["games"] = (official, *bot.pairs["games"])
         if any(t in OFFICIAL_SITES for t in cfg.covered):
-            # Listed first: when it is one of the agreeing sources, its report text is shown.
             bot.pairs["injuries"] = (OfficialSiteSource(cfg.covered, bot.current_week), *bot.pairs["injuries"])
         return bot
+
+    def source(self, kind: str, name: str):
+        return next((s for s in self.pairs[kind] if s.name == name), None)
+
+    def _primary(self, got) -> str | None:
+        """Name of the primary-tier source among those that answered, if any."""
+        names = {s.name: s for s in self.pairs.get("games", ()) + self.pairs.get("injuries", ()) + self.pairs.get("stats", ())}
+        return next((n for n, _ in got if tier_of(names.get(n)) == "primary"), None)
 
     # ------------------------------------------------------------------ helpers
     def current_week(self) -> tuple[int, int]:
@@ -72,7 +91,7 @@ class Bot:
     def _fetch_both(self, kind, call):
         """Fetch from every source for `kind`. Needs at least two to answer."""
         got = []
-        for src in self.pairs[kind]:
+        for src in sorted(self.pairs[kind], key=lambda s: TIER_RANK.get(tier_of(s), 2)):
             try:
                 got.append((src.name, call(src)))
             except Exception as err:
@@ -99,7 +118,7 @@ class Bot:
         for wk in weeks:
             pair = self._fetch_both("games", lambda s: s.games(season, wk))
             if pair:
-                results += verify_games(*pair, tol=self.cfg.kickoff_tolerance_min)
+                results += verify_games(*pair, tol=self.cfg.kickoff_tolerance_min, primary=self._primary(pair))
         if results:
             self.store.save_results(results)
             self._report("games", results)
@@ -108,7 +127,7 @@ class Bot:
         teams = self.cfg.covered
         pair = self._fetch_both("injuries", lambda s: [i for i in s.injuries() if i.team in teams])
         if pair:
-            results = verify_injuries(*pair)
+            results = verify_injuries(*pair, primary=self._primary(pair))
             self.store.save_results(results, replace_injuries_for=teams)
             self._report("injuries", results)
 

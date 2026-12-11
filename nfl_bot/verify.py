@@ -60,7 +60,7 @@ def _value(rec, f):
 def _merge(a, b):
     """Primary record, with blank descriptive fields filled from the secondary."""
     fills = {}
-    for f in ("position", "detail"):
+    for f in ("position", "detail", "source_id"):
         if hasattr(a, f) and not getattr(a, f) and getattr(b, f, ""):
             fills[f] = getattr(b, f)
     return replace(a, **fills) if fills else a
@@ -71,12 +71,16 @@ def _matches(a, b, checks) -> bool:
 
 
 def cross_verify(kind: str, *sources: tuple[str, list], checks: dict[str, Callable],
-                 min_agree: int = 2) -> list[Result]:
+                 min_agree: int = 2, primary: str | None = None) -> list[Result]:
     """Publish a record only when at least `min_agree` sources report it identically.
 
-    With two sources both must agree. With three (e.g. ESPN, Sleeper and the team's
-    official site), any two that agree confirm it, so one stale source cannot block
-    or publish an item alone.
+    Sources are given in rank order (primary, secondary, tertiary). With two sources
+    both must agree. With three, any two that agree confirm it, so one stale source
+    cannot block or publish an item alone; the highest-ranked agreeing source's record
+    is the one published. `primary` names the primary source (the official team
+    sites): when it reports an item, the item is published only if another source
+    agrees with it, never against it (two lower-ranked sources outvoting the team's
+    own report hold the item instead).
     """
     maps = [(name, {r.key: r for r in recs}) for name, recs in sources]
     names = [n for n, _ in maps]
@@ -94,6 +98,8 @@ def cross_verify(kind: str, *sources: tuple[str, list], checks: dict[str, Callab
             if len(g) >= min_agree:
                 group = g
                 break
+        if group and primary and any(n == primary for n, _ in present) and all(n != primary for n, _ in group):
+            group = None                   # the primary disagrees: hold, never publish against it
         if group:
             rec = group[0][1]
             for _, other in group[1:]:
@@ -109,12 +115,12 @@ def cross_verify(kind: str, *sources: tuple[str, list], checks: dict[str, Callab
     return results
 
 
-def verify_games(*sources, tol=10) -> list[Result]:
-    return cross_verify("game", *sources, checks=game_checks(tol))
+def verify_games(*sources, tol=10, primary=None) -> list[Result]:
+    return cross_verify("game", *sources, checks=game_checks(tol), primary=primary)
 
 
-def verify_injuries(*sources) -> list[Result]:
-    return cross_verify("injury", *sources, checks=INJURY_CHECKS)
+def verify_injuries(*sources, primary=None) -> list[Result]:
+    return cross_verify("injury", *sources, checks=INJURY_CHECKS, primary=primary)
 
 
 def verify_stats(*sources) -> list[Result]:

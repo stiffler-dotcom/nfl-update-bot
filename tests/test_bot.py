@@ -533,5 +533,52 @@ class FrontPage(unittest.TestCase):
         self.assertIsNone(live.build_week_doc(bot, 2026, 14, "now", fetch=lambda url: self._board()))
 
 
+class SourceRanking(unittest.TestCase):
+    CARD = ('<div class="d3-l-col__col-12" id="{a}-at-{h}-2026-reg-{w}"><div class="nfl-o-matchup-cards '
+            'nfl-o-matchup-cards--{state}" data-gametime="{t}"><div class="nfl-o-matchup-cards__header">'
+            '<p><strong>WEEK {w}</strong> <span>{info}</span></p>{score}</div><div class="nfl-o-matchup-cards__body">'
+            '<span class="nfl-o-matchup-cards__team-prefix">{pre}</span></div></div></div>')
+
+    def card(self, a, h, w, t, state="pre-game", info="12:00 PM", score="", pre="AT"):
+        return self.CARD.format(a=a, h=h, w=w, t=t, state=state, info=info, score=score, pre=pre)
+
+    def test_club_schedule(self):
+        from datetime import datetime, timezone
+        from nfl_bot.sources.official import parse_schedule
+        pts = '<div class="nfl-o-matchup-cards__score"><span class="nfl-o-matchup-cards__score--points">{0}</span></div>'
+        page = "".join([
+            self.card("bears", "panthers", 1, "09/13/2026 12:00:00 -05:00", "post-game", "FINAL", pts.format("59 - 37"), "AT"),
+            self.card("vikings", "bears", 2, "09/20/2026 12:00:00 -05:00", "post-game", "FINAL", pts.format("3 - 9"), "VS"),
+            self.card("bears", "dolphins", 14, "12/13/2026 12:00:00 -06:00"),
+            self.card("bears", "vikings", 18, "01/10/2027 12:00:00 -06:00", info="TBD"),
+            self.card("lions", "bears", 13, "12/06/2026 12:00:00 -06:00"),   # kicked off, not final
+        ])
+        games = {g.week: g for g in parse_schedule(page, now=datetime(2026, 12, 11, tzinfo=timezone.utc))}
+        self.assertEqual(sorted(games), [1, 2, 14])
+        self.assertEqual((games[1].away, games[1].home, games[1].away_score, games[1].home_score), ("CHI", "CAR", 59, 37))
+        self.assertEqual((games[2].away, games[2].home, games[2].away_score, games[2].home_score), ("MIN", "CHI", 9, 3))
+        self.assertEqual((games[14].kickoff, games[14].status), ("2026-12-13T18:00:00Z", "scheduled"))
+
+    def test_primary_cannot_be_outvoted(self):
+        from nfl_bot.models import Game
+        from nfl_bot.verify import verify_games
+        g = lambda hs: [Game(2026, 13, "CHI", "JAX", "2026-12-06T18:00:00Z", "final", hs, 9)]
+        club, espn, sdb = ("Official team site", g(27)), ("ESPN", g(28)), ("TheSportsDB", g(28))
+        self.assertFalse(verify_games(club, espn, sdb, primary="Official team site")[0].ok)  # held
+        r = verify_games(club, ("ESPN", g(27)), sdb, primary="Official team site")[0]
+        self.assertTrue(r.ok)
+        self.assertEqual(r.sources, ("Official team site", "ESPN"))
+        self.assertTrue(verify_games(("ESPN", g(28)), sdb, primary="Official team site")[0].ok)  # club silent
+
+    def test_sources_ranked(self):
+        from nfl_bot.bot import TIER_RANK, tier_of
+        from nfl_bot.sources.espn import ESPNSource
+        from nfl_bot.sources.official import OfficialSiteSource
+        from nfl_bot.sources.sportsdb import SportsDBSource
+        srcs = [SportsDBSource(), ESPNSource(), OfficialSiteSource({"CHI"}, lambda: (2026, 14))]
+        ranked = sorted(srcs, key=lambda s: TIER_RANK[tier_of(s)])
+        self.assertEqual([s.name for s in ranked], ["Official team site", "ESPN", "TheSportsDB"])
+
+
 if __name__ == "__main__":
     unittest.main()

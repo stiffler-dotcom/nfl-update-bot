@@ -18,6 +18,7 @@ _STATMAP = {
 
 class SleeperSource:
     name = "Sleeper"
+    tier = "tertiary"
 
     def __init__(self, fetch=get_json, cache_dir: Path | None = None):
         self.fetch = fetch

@@ -9,19 +9,37 @@ Pure Python 3.10+ standard library. No packages to install.
 ## The "two-factor" check
 
 Nothing reaches the update bar unless **two independent sources report the same
-thing**:
+thing**.
 
-| Data | Sources | Must match |
+### Source ranking
+
+| Rank | Sources |
+|---|---|
+| Primary | the official club sites (all 32 teams' own websites) |
+| Secondary | ESPN (its game data carries the DraftKings betting lines) |
+| Tertiary | TheSportsDB, Sleeper |
+
+Sources are asked in that order, and when several agree the highest-ranked one's
+record is published. When a club site reports an item, two lower-ranked sources
+can't outvote it: if no other source agrees with the club, the item is **held**.
+When the club site is silent on something (a live game, a postseason game, a stat
+line), the remaining sources still need two in agreement.
+
+| Data | Sources (rank order) | Must match |
 |---|---|---|
-| Schedule and scores | ESPN, TheSportsDB | kickoff (±10 min), status, both scores |
+| Schedule and final scores | official club sites (`/schedule/`), ESPN, TheSportsDB (any 2 of 3, never against the club) | kickoff (±10 min), status, both scores |
+| Live in-game scores | ESPN, TheSportsDB (club pages fill live scores by script, so they aren't read) | both scores |
 | Playoff seeds and clinches | ESPN standings, the bot's own standings from verified games | record, seed; clinch marks to the level both confirm |
-| Injuries / out players | official club sites (all 32), ESPN, Sleeper (any 2 of 3) | player, team, injury status |
+| Injuries / out players | official club sites (all 32), ESPN, Sleeper (any 2 of 3, never against the club) | player, team, injury status |
 | Player stats (rankings + fantasy points) | ESPN box scores, Sleeper | every stat field, exactly |
 | Kicker and D/ST stats | ESPN box scores + scoring plays, Sleeper | FG made by distance (0-39, 40-49, 50+), FG/XP misses; sacks, INTs, fumble recoveries, defensive/return TDs, safeties, yards allowed |
 
-The official club injury reports (each team's `/team/injury-report` page, all
-32 clubs on one shared platform and parser) add the teams' own game
-designations and practice participation. One club page lists both teams of a
+The official club schedule pages (each team's `/schedule/`, all 32 clubs on one
+shared platform and parser) give every regular-season game's kickoff and final
+score; each page holds the club's whole season, so the 32 pages are read once
+and reused for 10 minutes. A game whose time is still TBD is left out until the
+club posts it. The official club injury reports (each team's `/team/injury-report`
+page) add the teams' own game designations and practice participation. One club page lists both teams of a
 game, so the bot skips clubs it has already seen. The hosts are allowed in the
 `nfl-update-bot` cloud environment.
 
@@ -228,7 +246,8 @@ writes the stand-alone update bar to `output/index.html`.
 
 ```
 nfl_bot/
-  sources/espn.py, sportsdb.py, sleeper.py   adapters -> normalized records
+  sources/official.py   primary: club sites (schedule, finals, injuries)
+  sources/espn.py, sportsdb.py, sleeper.py   secondary / tertiary adapters
   verify.py      two-source verification gate
   storage.py     SQLite (verified data, held items, rankings)
   rankings.py    team power + player rankings

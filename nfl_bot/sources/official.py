@@ -1,16 +1,25 @@
-"""Official team websites: the club's own weekly injury report.
+"""Official team websites: the primary source for schedule, final scores and injuries.
 
 Every NFL club site runs on the same platform, so one parser covers them all.
-The page has one table per club in that week's game (the team and its opponent):
-Player | Position | Injury | practice days... | Game Status.
+
+Injury report (/team/injury-report/week/REG-N): one table per club in that week's
+game (the team and its opponent): Player | Position | Injury | practice days... | Game Status.
+
+Schedule (/schedule/): one card per game of that club's season, with the kickoff
+(local time with its UTC offset), home and away clubs, and the final score once
+played. Live scores are filled in by the page's own script, so a game that has
+kicked off but is not final is left out here (ESPN carries live play).
 """
 from __future__ import annotations
 
 import html as _html
 import re
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 
 from ..http import get_text
-from ..models import Injury, norm_injury_status
+from ..models import FINAL, SCHEDULED, Game, Injury, norm_injury_status
 from ..teams import canonical_team
 
 # Every club's own site (each host must be allowed in the environment's network settings).
@@ -36,11 +45,47 @@ def _text(cell: str) -> str:
 
 class OfficialSiteSource:
     name = "Official team site"
+    tier = "primary"
 
-    def __init__(self, teams: set[str], week_fn, fetch=get_text):
+    def __init__(self, teams: set[str], week_fn, fetch=get_text, cache_seconds: int = 600):
         self.teams = [t for t in teams if t in OFFICIAL_SITES]
         self.week_fn = week_fn          # returns (season, week)
         self.fetch = fetch
+        self.cache_seconds = cache_seconds
+        self._sched: tuple[float, dict] | None = None   # (fetched at, {key: Game})
+
+    # ---- schedule and final scores ------------------------------------------
+    def games(self, season: int, week: int) -> list[Game]:
+        """Every game of the week that any club site lists (each club page holds its
+        whole season, so the 32 pages are fetched once and reused for 10 minutes)."""
+        if week > 18:
+            return []                   # postseason: not parsed from club pages yet
+        return [g for g in self._schedule().values() if g.season == season and g.week == week]
+
+    def _schedule(self) -> dict:
+        if self._sched and time.time() - self._sched[0] < self.cache_seconds:
+            return self._sched[1]
+        def one(team):
+            try:
+                return team, parse_schedule(self.fetch(f"{OFFICIAL_SITES[team]}/schedule/")), None
+            except Exception as err:    # one club's site being down must not drop the others
+                return team, [], err
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            got = list(pool.map(one, sorted(OFFICIAL_SITES)))
+        failed = [f"{t}: {e}" for t, _, e in got if e]
+        if len(failed) == len(got):
+            raise RuntimeError("no official team site answered: " + "; ".join(failed[:3]))
+        games: dict = {}
+        for _, rows, _ in got:
+            for g in rows:
+                have = games.get(g.key)
+                if have is None or (g.status == FINAL and have.status != FINAL):
+                    games[g.key] = g
+                elif have.status == g.status == FINAL and (have.home_score, have.away_score) != (g.home_score, g.away_score):
+                    games[g.key] = None         # the two clubs' pages disagree: claim nothing
+        out = {k: g for k, g in games.items() if g is not None}
+        self._sched = (time.time(), out)
+        return out
 
     def injuries(self) -> list[Injury]:
         _, week = self.week_fn()
@@ -96,3 +141,60 @@ def parse_injury_report_by_club(page: str) -> dict[str, list[Injury]]:
             detail = r[i_inj] + (f"; practice: {prac}" if prac else "")
             out.append(Injury(player=r[i_name], team=team, position=r[i_pos], status=status, detail=detail))
     return by_club
+
+
+_CARD = re.compile(r'id="([a-z0-9]+)-at-([a-z0-9]+)-(\d{4})-(reg|pre|post)-(\d+)"')
+_GAMETIME = re.compile(r'data-gametime="([^"]+)"')
+_POINTS = re.compile(r'score--points">\s*(\d+)\s*-\s*(\d+)\s*<')
+
+
+def _kickoff(raw: str) -> str:
+    try:
+        dt = datetime.strptime(raw.strip(), "%m/%d/%Y %H:%M:%S %z")
+    except ValueError:
+        return ""
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def parse_schedule(page: str, now: datetime | None = None) -> list[Game]:
+    """Regular-season games from one club's schedule page.
+
+    Final games carry the score (the card shows the page's own club first); games not
+    yet started carry the kickoff. A game past kickoff and not final is skipped, and so
+    is a card whose time is still to be announced.
+    """
+    now = now or datetime.now(timezone.utc)
+    cards = list(_CARD.finditer(page))
+    out = []
+    for i, m in enumerate(cards):
+        away_nick, home_nick, season, kind, week = m.groups()
+        if kind != "reg":
+            continue
+        away, home = canonical_team(away_nick), canonical_team(home_nick)
+        if not away or not home:
+            continue
+        block = page[m.end(): cards[i + 1].start() if i + 1 < len(cards) else len(page)]
+        gt = _GAMETIME.search(block)
+        kickoff = _kickoff(gt.group(1)) if gt else ""
+        if not kickoff:
+            continue
+        head = block[: block.find("matchup-cards__body")] if "matchup-cards__body" in block else block[:1500]
+        g = Game(season=int(season), week=int(week), home=home, away=away, kickoff=kickoff, status=SCHEDULED)
+        if "--post-game" in block[:400] and "FINAL" in head.upper():
+            pts = _POINTS.search(head)
+            if not pts:
+                continue
+            own, opp = int(pts.group(1)), int(pts.group(2))
+            # Which club owns the page: the prefix says where the opponent plays ("AT" = club is away).
+            at = re.search(r'(?:team-prefix|team-game-location)">\s*(?:<span>)?\s*(AT|VS)', block)
+            if not at:
+                continue
+            club_away = at.group(1) == "AT"
+            g.status = FINAL
+            g.away_score, g.home_score = (own, opp) if club_away else (opp, own)
+        elif "TBD" in _html.unescape(re.sub(r"<[^>]+>", " ", head)).upper():
+            continue
+        elif datetime.fromisoformat(kickoff.replace("Z", "+00:00")) <= now:
+            continue                    # under way: the page's static HTML has no live score
+        out.append(g)
+    return out
