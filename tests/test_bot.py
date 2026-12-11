@@ -241,8 +241,6 @@ class Divisions(unittest.TestCase):
             self.assertFalse(any(r["team"] == "NO" for r in store.player_rankings(2026, 1)))
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class SiteSync(unittest.TestCase):
@@ -473,3 +471,60 @@ class Playoffs(unittest.TestCase):
         self.assertEqual(doc["prev"], {"through": -1, "AFC": ["BUF"], "NFC": []})
         again = playoffs.build_doc(store, 2026, standings, "y", {"site/playoffs": {"data": doc}})["site/playoffs"]
         self.assertEqual(again["prev"], doc["prev"])      # same week: the comparison stays
+
+
+class FrontPage(unittest.TestCase):
+    """site/week: schedule, live score, latest play."""
+
+    def _board(self, state="in", name="STATUS_IN_PROGRESS", sit=True):
+        comp = {"competitors": [
+            {"homeAway": "home", "score": "17", "team": {"id": "4", "abbreviation": "CIN"}},
+            {"homeAway": "away", "score": "14", "team": {"id": "12", "abbreviation": "KC"}}],
+            "broadcasts": [{"names": ["Fox"]}]}
+        if sit:
+            comp["situation"] = {"possession": "12", "downDistanceText": "3rd & 4 at CIN 32", "isRedZone": False,
+                                 "lastPlay": {"text": "P.Mahomes pass short right to T.Kelce for 9 yards"}}
+        return {"events": [{"id": "1", "date": "2026-12-13T18:00Z", "competitions": [comp],
+                            "status": {"period": 3, "displayClock": "4:12", "type": {"state": state, "name": name}}}]}
+
+    def test_live_fields(self):
+        from nfl_bot import live
+        g = live.parse_live(self._board())[("KC", "CIN")]
+        self.assertEqual((g["st"], g["q"], g["as"], g["hs"], g["pos"], g["tv"]), ("in", "Q3 4:12", 14, 17, "KC", "Fox"))
+        self.assertIn("T.Kelce", g["last"])
+        self.assertEqual(live.parse_live(self._board(name="STATUS_HALFTIME"))[("KC", "CIN")]["q"], "Halftime")
+        pre = live.parse_live(self._board(state="pre", name="STATUS_SCHEDULED", sit=False))[("KC", "CIN")]
+        self.assertEqual((pre["q"], pre["pos"], pre["last"]), ("", None, ""))
+
+    def test_summary_plays(self):
+        from nfl_bot import live
+        s = {"drives": {"current": {"plays": [{"text": "J.Burrow sacked at CIN 20 for -6 yards"}]}},
+             "scoringPlays": [{"team": {"abbreviation": "KC"}, "text": "Harrison Butker 44 Yd Field Goal"}]}
+        self.assertEqual(live.last_play_from_summary(s, False), ("J.Burrow sacked at CIN 20 for -6 yards", "play"))
+        self.assertEqual(live.last_play_from_summary(s, True), ("KC: Harrison Butker 44 Yd Field Goal", "score"))
+
+    def test_week_doc_scores_and_checks(self):
+        from nfl_bot import live
+        a, b = demo.make_sources()
+        bot = Bot(Config(teams={"CHI"}), Store(":memory:"), games_src=a, games_check_src=b, injury_src=a,
+                  injury_check_src=b, stats_src=a, stats_check_src=b, week_src=[a])
+        espn_g = Game(2026, 14, "CIN", "KC", "2026-12-13T18:00:00Z", IN_PROGRESS, 17, 14, source_id="1")
+
+        class Src:
+            def __init__(self, name, games): self.name, self._g = name, games
+            def games(self, season, week): return self._g
+        agree = Game(2026, 14, "CIN", "KC", "2026-12-13T18:00:00Z", IN_PROGRESS, 17, 14)
+        lagging = Game(2026, 14, "CIN", "KC", "2026-12-13T18:00:00Z", IN_PROGRESS, 10, 14)
+        for check, want in ((agree, 1), (lagging, 0)):
+            bot.pairs["games"] = (Src("ESPN", [espn_g]), Src("TheSportsDB", [check]))
+            doc = live.build_week_doc(bot, 2026, 14, "now", fetch=lambda url: self._board())
+            g = doc["games"][0]
+            self.assertEqual((g["a"], g["h"], g["as"], g["hs"], g["v"]), ("KC", "CIN", 14, 17, want))
+            self.assertEqual(g["kv"], 0)          # nothing verified in the store yet
+        # One source down: nothing is written.
+        bot.pairs["games"] = (Src("ESPN", [espn_g]),)
+        self.assertIsNone(live.build_week_doc(bot, 2026, 14, "now", fetch=lambda url: self._board()))
+
+
+if __name__ == "__main__":
+    unittest.main()

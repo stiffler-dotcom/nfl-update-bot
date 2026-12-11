@@ -57,6 +57,7 @@ site's shared database:
 
 | Document | Contents |
 |---|---|
+| `site/week` | the front page (This Week): every game of the current week with kickoff, network, helmets with verified records, live score, clock, possession, down and distance, and the latest play (see below) |
 | `ticker/{TEAM}` | update bar items about one team, each with the sources that confirmed it |
 | `site/rk-NFC`, `site/rk-AFC` | player rankings for each conference (per team and per division) |
 | `prefs/{uid}` | a visitor's favorite team and saved trade-analyzer setup (written by the page) |
@@ -143,6 +144,26 @@ The Playoffs page shows the official bracket and a bracket challenge.
 from the earlier league version of the page; the bot still keeps `site/state`
 and `weeks/w<N>` up to date, but the page no longer reads them.
 
+### This Week (front page)
+
+The site opens on This Week: every game of the current week grouped by
+kickoff, each shown with the two teams' helmets and names. Once a game starts,
+the score appears under each helmet, with the clock, who has the ball, down and
+distance, and a one-line description of the latest play; final games show the
+last scoring play. Live games are listed first.
+
+Kickoff times and final scores follow the two-source rule. Live scores and play
+text come from ESPN while a game is on (TheSportsDB's free feed has no in-game
+data), so the page marks them "ESPN live" until a second source matches; a
+final score shows "2 sources" once both agree. If either source fails to
+answer, nothing is written.
+
+During game windows a separate scheduled job runs only the front page:
+
+1. Query the `site` collection where `doc` is `"week"` (just `site/week`), saving the result to a file.
+2. `python3 -m nfl_bot live --query site=<file> --out ops.json`
+3. Apply the write in `ops.json` (none when nothing changed).
+
 ### Sync procedure (what the scheduled job does)
 
 Site: NFL Matchup Lab, artifact `4ff953d7-9d3c-450f-9f54-1b7df38ce59e`.
@@ -167,6 +188,7 @@ Recommended (times ET):
 | Daily 9:00 AM | `sync` | games, injuries, update bar |
 | Wednesday 5:00 PM | `sync` | official club injury reports are posted by ~4 PM; the previous week locks and the counter resets |
 | Thursday, Sunday and Monday nights, after games | `sync` | final scores and fantasy points |
+| During games (Thu, Sat, Sun, Mon and holiday slates) | `live` | front-page scores and latest play |
 
 `python3 -m nfl_bot run` keeps a local copy running on the same timetable and
 writes the stand-alone update bar to `output/index.html`.
@@ -200,6 +222,7 @@ nfl_bot/
   storage.py     SQLite (verified data, held items, rankings)
   rankings.py    team power + player rankings
   ticker.py      update bar (ticker.json + index.html)
+  live.py        front page: this week's schedule, live scores, latest play
   bot.py         jobs, scheduler, CLI
   demo.py        offline sample data with planted disagreements
 ```

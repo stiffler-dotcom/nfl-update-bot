@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NFL Matchup Lab</title>
-<meta name="claude:search" content="An NFL site covering all 32 teams with three pages, each with its own title: a matchup tool (win probability, projected yards, breakout picks), a Fantasy Trade Lab that mocks trades for ESPN leagues, rates their fairness from verified stats and suggests better trades, and weekly power rankings split NFC/AFC. Includes an update bar of verified scores, injuries and upcoming games colored by the visitor's favorite team, and sponsored ad bands with a request-ad-space form.">
+<meta name="claude:search" content="An NFL site covering all 32 teams with five pages, each with its own title: a This Week front page with every game of the week by kickoff, team helmets, live scores and the latest play, a matchup tool (win probability, projected yards, breakout picks), a Fantasy Trade Lab that mocks trades for ESPN leagues, rates their fairness from verified stats and suggests better trades, weekly power rankings split NFC/AFC, and a playoff bracket with a bracket challenge. Includes an update bar of verified scores, injuries and upcoming games colored by the visitor's favorite team, and sponsored ad bands with a request-ad-space form.">
 <style>
 :root{color-scheme:light dark;--bg:#FAF9F6;--text-primary:#1B1B1B;--text-secondary:#555;--text-muted:#7A7A7A;--text-danger:#B3261E;--border-strong:rgba(0,0,0,.28);--bg-neutral:rgba(0,0,0,.05);--font-sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 @media(prefers-color-scheme:dark){:root{--bg:#161616;--text-primary:#F2F2F2;--text-secondary:#B5B5B5;--text-muted:#8E8E8E;--text-danger:#FF8A80;--border-strong:rgba(255,255,255,.3);--bg-neutral:rgba(255,255,255,.08)}}
@@ -97,10 +97,10 @@ main{padding-top:4px!important}
  </form>
 </aside>
 <div class="hero-in">
-<div class="navrow"><div style="display:flex;flex-wrap:wrap;gap:8px" role="tablist"><button id="nv-r" role="tab">Rankings</button><button id="nv-m" role="tab">Matchups</button><button id="nv-f" role="tab">Fantasy</button><button id="nv-p" role="tab">Playoffs</button></div>
+<div class="navrow"><div style="display:flex;flex-wrap:wrap;gap:8px" role="tablist"><button id="nv-w" role="tab">This Week</button><button id="nv-r" role="tab">Rankings</button><button id="nv-m" role="tab">Matchups</button><button id="nv-f" role="tab">Fantasy</button><button id="nv-p" role="tab">Playoffs</button></div>
 </div>
-<h1 id="pg-t">Power Rankings</h1>
-<p id="pg-s" class="pg-s">Weekly team and player rankings for all 32 teams, NFC and AFC, built only from results two sources confirmed.</p>
+<h1 id="pg-t">This Week</h1>
+<p id="pg-s" class="pg-s">Every game this week, with live scores and the latest play once a game kicks off.</p>
 </div>
 </header>
 <div id="adreq" class="modal" hidden>
@@ -122,7 +122,42 @@ main{padding-top:4px!important}
  </div>
 </div>
 <main>
-<div id="v-match">
+<div id="v-wk">
+<style>
+.wk-sum{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:13px;color:var(--text-secondary);margin:0 0 4px}
+.wk-pill{font-size:11px;font-weight:700;letter-spacing:.04em;padding:2px 7px;border-radius:4px;color:#fff;background:#1e7d3a}
+.wk-pill.off{background:var(--bg-neutral);color:var(--text-secondary);font-weight:600}
+.wk-slot{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--text-secondary);margin:20px 0 8px;padding-bottom:4px;border-bottom:0.5px solid var(--border-strong)}
+.wk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.gm{border:0.5px solid var(--border-strong);border-radius:12px;padding:10px 12px 12px;background:var(--bg-neutral);min-width:0}
+.gm.live{border:1.5px solid #1e7d3a}
+.gm-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--text-secondary);min-height:20px}
+.gm-st{font-weight:600;color:var(--text-primary);font-variant-numeric:tabular-nums}
+.gm.live .gm-st{color:#1e7d3a}
+.gm.live .gm-st::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:#1e7d3a;margin-right:6px;vertical-align:1px;animation:wkpulse 1.6s ease-in-out infinite}
+@keyframes wkpulse{50%{opacity:.25}}
+@media(prefers-color-scheme:dark){.gm.live{border-color:#4caf6a}.gm.live .gm-st{color:#6fd08c}.gm.live .gm-st::before{background:#6fd08c}.wk-pill{background:#2e8b4a}}
+.gm-src{font-size:11px;color:var(--text-muted);white-space:nowrap}
+.gm-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:start;gap:4px;margin-top:4px}
+.gm-t{display:flex;flex-direction:column;align-items:center;min-width:0;text-align:center}
+.gm-t svg{width:100%;max-width:92px;height:auto}
+.gm-n{font-size:14px;font-weight:500;line-height:1.2;margin-top:2px}
+.gm-n .ball{display:inline-block;width:8px;height:8px;border-radius:50%;background:#8a4b1c;margin-left:5px;vertical-align:1px}
+.gm-sc{font-size:30px;font-weight:600;line-height:1.1;margin-top:4px;font-variant-numeric:tabular-nums}
+.gm-sc.lo{color:var(--text-muted);font-weight:500}
+.gm-mid{align-self:center;font-size:13px;color:var(--text-muted);padding:0 2px 24px}
+.gm-sit{font-size:13px;color:var(--text-secondary);text-align:center;margin-top:8px}
+.gm-sit .rz{color:#b3261e;font-weight:600}
+@media(prefers-color-scheme:dark){.gm-sit .rz{color:#ff8a80}}
+.gm-last{font-size:13px;line-height:1.45;margin-top:8px;padding-top:8px;border-top:0.5px solid var(--border-strong)}
+.gm-last b{display:block;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted);margin-bottom:1px}
+.gm-pre{font-size:13px;color:var(--text-secondary);text-align:center;margin-top:8px}
+</style>
+<div class="wk-sum" id="wk-sum" aria-live="polite"><span>The schedule loads from the bot's verified data.</span></div>
+<div id="wk-games"></div>
+<p class="sm" style="margin:16px 0 0">Schedules and final scores are confirmed by ESPN and TheSportsDB before they are marked verified. Live scores and the latest play come from ESPN while a game is on, so they are marked "ESPN live" until a second source matches. The page refreshes on its own as the bot posts updates during games.</p>
+</div>
+<div id="v-match" style="display:none">
 <h2 class="sr-only">Tap any two of the 32 NFL team helmets, switching between the NFC and AFC divisions, to fill the away and home slots, then use the swap button to switch home field. Shows a win probability, the reason, projected yards with each player's last five games, a breakout report, and a defense report with sacks and yards allowed over the last five games.</h2>
 <style>
 .tk{display:flex;align-items:center;justify-content:center;cursor:pointer;user-select:none;-webkit-user-select:none}
@@ -644,15 +679,15 @@ function dfn(a,h,ka,kh){
 }
 var slots=[null,null];
 var HW=120,HH=Math.round(120*451/508);
-function helmet(k,w){
- var t=T[k],ink='#1B1B1B';w=w||HW;var hh=Math.round(w*451/508);
- return '<svg viewBox="0 0 508 451" width="'+w+'" height="'+hh+'" aria-label="'+t.n+' helmet, '+t.rec+'" role="img">'+
+function helmet(k,w,rec){
+ var t=T[k],ink='#1B1B1B';w=w||HW;rec=rec||t.rec;var hh=Math.round(w*451/508);
+ return '<svg viewBox="0 0 508 451" width="'+w+'" height="'+hh+'" aria-label="'+t.n+' helmet, '+rec+'" role="img">'+
   '<path d="'+P_INK+'" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round"/>'+
   '<path d="'+P_SHELL+'" fill="'+t.p+'" fill-rule="evenodd"/>'+
   '<path d="'+P_BAND+'" fill="'+t.s+'"/>'+
   '<path d="'+P_ACC+'" fill="'+t.s+'"/>'+
   '<text x="160" y="205" text-anchor="middle" font-size="80" font-weight="700" fill="#FFFFFF" style="font-family:var(--font-sans)">'+k+'</text>'+
-  '<text x="150" y="278" text-anchor="middle" font-size="54" font-weight="700" fill="#FFFFFF" style="font-family:var(--font-sans)">'+t.rec+'</text>'+
+  '<text x="150" y="278" text-anchor="middle" font-size="54" font-weight="700" fill="#FFFFFF" style="font-family:var(--font-sans)">'+rec+'</text>'+
   '<path d="'+P_INK+'" fill="'+ink+'" fill-rule="evenodd"/></svg>';
 }
 function mk(k,w){
@@ -1278,7 +1313,7 @@ function mixItems(items){
 }
 // Favorite team's items fill every other slot; the rest of the league rotates
 // team by team (best power rank first) and alternates item types.
-var VIEW='r';
+var VIEW='w';
 // Playoffs tab: only the playoff race and the teams in the field.
 var RNAME={wc:'WILD CARD',div:'DIVISIONAL',conf:'CHAMPIONSHIP',sb:'SUPER BOWL'};
 function poBarItems(){
@@ -1652,6 +1687,56 @@ $('pk-clr').addEventListener('click',function(){if(isLocked())return;if(!confirm
 $('pk-tb').addEventListener('change',function(){if(isLocked())return;var v=parseInt(this.value,10);BK.tb=isNaN(v)?null:Math.max(0,Math.min(150,v));if(!BK.field)BK.field=curField();saveBK()});
 setInterval(function(){if(PO.doc&&PO.doc.lockAt&&$('v-po').style.display!=='none')renderPicks()},60000);
 
+
+/* ---------- this week (front page) ---------- */
+var WK={doc:null};
+function wkName(t){var x=T[tk(t)];return x?x.n:t}
+function wkTime(iso,kv){
+ var d=new Date(iso);if(isNaN(d))return {day:'Time to be set',time:''};
+ var day=d.toLocaleDateString('en-US',{timeZone:'America/New_York',weekday:'long',month:'short',day:'numeric'});
+ var time=d.toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'})+' ET';
+ // A flexible kickoff the league has not set yet shows as midnight ET on ESPN.
+ if(!kv&&/^12:00\s?AM/.test(time))time='Time to be set';
+ return {day:day,time:time};
+}
+function wkAgo(iso){var m=Math.round((Date.now()-new Date(iso))/60000);if(isNaN(m))return '';return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'}
+function wkTeam(t,sc,lo,ball){
+ return '<div class="gm-t">'+(T[tk(t)]?helmet(tk(t),92,WK.doc&&WK.doc.rec&&WK.doc.rec[t]):'')+'<div class="gm-n">'+esc(wkName(t))+(ball?'<span class="ball" role="img" aria-label="has the ball"></span>':'')+'</div>'+
+  (sc==null?'':'<div class="gm-sc'+(lo?' lo':'')+'">'+sc+'</div>')+'</div>';
+}
+function wkCard(g){
+ var on=g.st==='in',done=g.st==='post',started=on||done,tm=wkTime(g.k,g.kv);
+ var st=on?(g.q||'Live'):done?(g.q||'Final'):g.st==='ppd'?'Postponed':tm.time;
+ var src=started?(g.v?'\u2713 2 sources':'ESPN live'):(g.tv?esc(g.tv):'');
+ var aLo=done&&g.as<g.hs,hLo=done&&g.hs<g.as;
+ var lab=wkName(g.a)+' at '+wkName(g.h)+(started&&g.as!=null?', '+g.as+' to '+g.hs:'')+', '+st;
+ var h='<article class="gm'+(on?' live':'')+'" aria-label="'+esc(lab)+'"><div class="gm-top"><span class="gm-st">'+esc(st)+'</span><span class="gm-src">'+src+'</span></div>'+
+  '<div class="gm-row">'+wkTeam(g.a,started?g.as:null,aLo,on&&g.pos===g.a)+'<div class="gm-mid">'+(started?'':'at')+'</div>'+wkTeam(g.h,started?g.hs:null,hLo,on&&g.pos===g.h)+'</div>';
+ if(on&&(g.pos||g.dd))h+='<div class="gm-sit">'+(g.pos?esc(wkName(g.pos))+' ball':'')+(g.pos&&g.dd?' \u00b7 ':'')+esc(g.dd||'')+(g.rz?' \u00b7 <span class="rz">Red zone</span>':'')+'</div>';
+ if(started&&g.last)h+='<div class="gm-last"><b>'+(g.lk==='score'?'Last score':'Latest play')+'</b>'+esc(g.last)+'</div>';
+ else if(on)h+='<div class="gm-last"><b>Latest play</b><span class="sm">Waiting for the first play description.</span></div>';
+ if(!started&&g.st!=='ppd')h+='<div class="gm-pre">Kicks off '+esc(tm.day)+(g.tv?' on '+esc(g.tv):'')+'</div>';
+ return h+'</article>';
+}
+function renderWeek(){
+ var d=WK.doc,box=$('wk-games');if(!box)return;
+ if(!d||!d.games){box.innerHTML='';return}
+ var gs=d.games.slice(),n={in:0,post:0,pre:0};
+ gs.forEach(function(g){n[g.st==='in'?'in':g.st==='post'?'post':'pre']++});
+ $('wk-sum').innerHTML='<b style="color:var(--text-primary);font-size:15px">'+esc(d.label||('Week '+d.week))+'</b>'+
+  (n.in?'<span class="wk-pill">'+n.in+' LIVE</span>':'<span class="wk-pill off">NO GAMES ON NOW</span>')+
+  '<span>'+n.post+' final \u00b7 '+n.pre+' upcoming</span><span id="wk-ago">Updated '+wkAgo(d.updatedAt)+'</span>';
+ // Live games first, then by kickoff; each kickoff slot gets a heading.
+ var live=gs.filter(function(g){return g.st==='in'}),rest=gs.filter(function(g){return g.st!=='in'});
+ var html='';
+ if(live.length)html+='<h2 class="wk-slot">Live now</h2><div class="wk-grid">'+live.map(wkCard).join('')+'</div>';
+ var slots=[],by={};
+ rest.forEach(function(g){var t=wkTime(g.k,g.kv),key=t.day+' \u00b7 '+t.time;if(t.time==='Time to be set')key=t.day.split(',')[0]==='Time to be set'?t.day:'Time to be set';if(!by[key]){by[key]=[];slots.push(key)}by[key].push(g)});
+ slots.forEach(function(k){html+='<h2 class="wk-slot">'+esc(k)+'</h2><div class="wk-grid">'+by[k].map(wkCard).join('')+'</div>'});
+ box.innerHTML=html;
+}
+setInterval(function(){var e=$('wk-ago');if(e&&WK.doc)e.textContent='Updated '+wkAgo(WK.doc.updatedAt)},30000);
+
 /* ---------- connect ---------- */
 var tmo=setTimeout(function(){if(!S.db)msg('Player data needs a signed-in claude.ai account with access to this page. Matchups still work without it.')},10000);
 Promise.all([window.claude?claude.use('db'):null,window.claude?claude.use('user'):null]).then(function(r){
@@ -1669,6 +1754,7 @@ Promise.all([window.claude?claude.use('db'):null,window.claude?claude.use('user'
   db.doc('site/rankings').onSnapshot(function(s){if(s.exists)renderRank(s.data())},function(){});
   ['NFC','AFC'].forEach(function(c){db.doc('site/rk-'+c).onSnapshot(function(s){if(s.exists){RK.p[c]=s.data();renderRank()}},function(){})});
   ['QB','RB','WR','TE','K','DST','meta'].forEach(function(k){db.doc('site/fp-'+k).onSnapshot(function(s){FP[k]=s.exists?s.data():null;build();all();if(ready())msg('');else if(k==='meta'&&!s.exists)msg('Player data is on its way: it appears after the bot\'s next verified update.')},function(e){msg('Could not load player data: '+(e&&e.message||e))})});
+  db.doc('site/week').onSnapshot(function(s){WK.doc=s.exists?s.data():null;renderWeek()},function(){});
   db.doc('site/playoffs').onSnapshot(function(s){PO.doc=s.exists?s.data():null;renderPO()},function(){});
   db.doc('site/brk-lock').onSnapshot(function(s){PO.lock=s.exists?s.data():null;renderPO()},function(){});
   db.collection('brackets').onSnapshot(function(q){var m={};q.docs.forEach(function(d){m[d.id]=d.data()});PO.all=m;
@@ -1682,20 +1768,22 @@ Promise.all([window.claude?claude.use('db'):null,window.claude?claude.use('user'
 
 /* ---------- routing ---------- */
 function route(){
- var h=location.hash,v=h==='#fantasy'?'f':h==='#matchups'?'m':h==='#playoffs'?'p':'r';
+ var h=location.hash,v=h==='#fantasy'?'f':h==='#matchups'?'m':h==='#playoffs'?'p':h==='#rankings'?'r':'w';
  if(v!==VIEW){VIEW=v;renderBar()}
+ $('v-wk').style.display=v==='w'?'block':'none';
  $('v-match').style.display=v==='m'?'block':'none';
  $('v-fan').style.display=v==='f'?'block':'none';
  $('v-rank').style.display=v==='r'?'block':'none';
  $('v-po').style.display=v==='p'?'block':'none';
- [['nv-m','m'],['nv-f','f'],['nv-r','r'],['nv-p','p']].forEach(function(b){var e=$(b[0]);e.style.borderColor=v===b[1]?'var(--text-primary)':'';e.style.fontWeight=v===b[1]?'600':'400'});
- document.title=v==='f'?'Fantasy | NFL Matchup Lab':v==='r'?'Rankings | NFL Matchup Lab':v==='p'?'Playoffs | NFL Matchup Lab':'NFL Matchup Lab';
- var PG={m:['NFL Matchup Lab','Win probability, projected yards and breakout picks for any two teams, built from each team\'s last five games.'],
+ [['nv-w','w'],['nv-m','m'],['nv-f','f'],['nv-r','r'],['nv-p','p']].forEach(function(b){var e=$(b[0]);e.style.borderColor=v===b[1]?'var(--text-primary)':'';e.style.fontWeight=v===b[1]?'600':'400'});
+ document.title=v==='f'?'Fantasy | NFL Matchup Lab':v==='r'?'Rankings | NFL Matchup Lab':v==='p'?'Playoffs | NFL Matchup Lab':v==='m'?'NFL Matchup Lab':'This Week | NFL Matchup Lab';
+ var PG={w:['This Week','Every game this week, with live scores and the latest play once a game kicks off.'],m:['NFL Matchup Lab','Win probability, projected yards and breakout picks for any two teams, built from each team\'s last five games.'],
   f:['Fantasy Trade Lab','Mock trades for your ESPN league, see if they\'re fair, and find better deals, all from stats two sources verified.'],
   r:['Power Rankings','Weekly team and player rankings for all 32 teams, NFC and AFC, built only from results two sources confirmed.'],
   p:['Playoff Bracket','The real bracket fills in as teams clinch, then fill out your own and see how your picks stack up.']};
  $('pg-t').textContent=PG[v][0];$('pg-s').textContent=PG[v][1];
 }
+$('nv-w').addEventListener('click',function(){location.hash='week'});
 $('nv-m').addEventListener('click',function(){location.hash='matchups'});
 $('nv-f').addEventListener('click',function(){location.hash='fantasy'});
 $('nv-r').addEventListener('click',function(){location.hash='rankings'});

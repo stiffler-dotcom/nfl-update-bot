@@ -11,6 +11,7 @@ and into a list of database writes:
   weeks/w<N>     verified fantasy points for every player in week N
   site/playoffs  playoff seeds, clinches and the bracket (see playoffs.py)
   site/brk-lock  everyone's bracket picks as they stood when the playoffs began
+  site/week      the front page: this week's schedule, live scores and latest play (see live.py)
 
 Locking rules for fantasy points:
   * Points come only from verified stat lines of FINAL games.
@@ -25,7 +26,7 @@ from datetime import datetime, timezone
 
 import logging
 
-from . import fantasy_pool, playoffs, rankings, ticker
+from . import fantasy_pool, live, playoffs, rankings, ticker
 from .models import FINAL, POSTPONED, norm_name
 from .teams import DIVISIONS, TEAMS, conference, div_scope
 from .verify import verify_stats
@@ -189,6 +190,15 @@ def build_docs(bot, existing: dict, now: datetime | None = None) -> dict[str, di
             log.error("standings: %s failed (%s); playoff page left as it was", bot.standings_src.name, err)
     docs.update(playoffs.build_doc(store, season, standings, stamp, existing,
                                    existing.get("_collections", set())))
+
+    # ---- front page: this week's games -------------------------------------
+    try:
+        fseason, fweek = live.front_week(bot)
+        wk = live.build_week_doc(bot, fseason, fweek, stamp, (existing.get("site/week") or {}).get("data"))
+        if wk:
+            docs["site/week"] = wk
+    except Exception as err:
+        log.error("front page: %s; left as it was", err)
     return docs
 
 

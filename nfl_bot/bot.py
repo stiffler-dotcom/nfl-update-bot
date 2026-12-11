@@ -8,6 +8,8 @@
   python -m nfl_bot demo       run the whole pipeline on built-in sample data (no network)
   python -m nfl_bot sync --query site=site.txt --query weeks=weeks.txt --out ops.json
                                build the website's database writes (see site_sync.py)
+  python -m nfl_bot live --query site=week.txt --out ops.json
+                               game-time refresh of the front page only (see live.py)
 """
 from __future__ import annotations
 
@@ -238,7 +240,7 @@ class Bot:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="nfl_bot", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["daily", "scores", "weekly", "run", "status", "demo", "sync"])
+    ap.add_argument("command", choices=["daily", "scores", "weekly", "run", "status", "demo", "sync", "live"])
     ap.add_argument("--season", type=int)
     ap.add_argument("--week", type=int)
     ap.add_argument("--existing", help="sync: JSON of current site docs {path: {version, data}}")
@@ -268,6 +270,10 @@ def main(argv=None) -> int:
     elif args.command == "sync":
         from .site_sync import run_sync
         ops = run_sync(bot, args.existing, args.out, args.query)
+        print(f"{len(ops)} database write(s) -> {args.out}")
+    elif args.command == "live":
+        from .live import run_live
+        ops = run_live(bot, args.out, args.query)
         print(f"{len(ops)} database write(s) -> {args.out}")
     elif args.command == "status":
         held = bot.store.held()
