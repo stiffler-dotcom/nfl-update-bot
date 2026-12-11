@@ -167,7 +167,7 @@ main{padding-top:4px!important}
 </style>
 <div class="wk-sum" id="wk-sum" aria-live="polite"><span>The schedule loads from the bot's verified data.</span></div>
 <div id="wk-games"></div>
-<p class="sm" style="margin:16px 0 0">Schedules and final scores are confirmed by ESPN and TheSportsDB before they are marked verified. Live scores and the latest play come from ESPN while a game is on, so they are marked "ESPN live" until a second source matches. Win chances are ESPN's estimates: the pre-kickoff number is its Matchup Predictor, and the live number updates with each play. The Matchups tab uses this site's own model, so its numbers can differ. The page refreshes on its own as the bot posts updates during games.</p>
+<p class="sm" style="margin:16px 0 0">Schedules and final scores are confirmed by ESPN and TheSportsDB before they are marked verified. Live scores and the latest play come from ESPN while a game is on, so they are marked "ESPN live" until a second source matches. Win chances come from this site's own model, the same one the Matchups tab uses, so a game shows the same pre-kickoff number on both pages. Once a game starts, the live number adds the score, the time left and who has the ball. The page refreshes on its own as the bot posts updates during games.</p>
 </div>
 <div id="v-match" style="display:none">
 <h2 class="sr-only">Tap any two of the 32 NFL team helmets, switching between the NFC and AFC divisions, to fill the away and home slots, then use the swap button to switch home field. Shows a win probability, the reason, projected yards with each player's last five games, a breakout report, and a defense report with sacks and yards allowed over the last five games.</h2>
@@ -741,6 +741,27 @@ function logs(p){
  return '<br><span style="font-size:12px;color:var(--text-secondary)">Last 5: '+v.join(' · ')+(miss?' <span style="color:var(--text-danger)">· missed '+miss+' of the last 2, availability risk</span>':'')+'</span>';
 }
 function line(pos,p,f,unit){return '<li>'+pos+' '+p[0]+': <b style="font-weight:500">'+proj(p,f)+'</b> '+unit+tag(f)+logs(p)+'</li>'}
+// The site's win model, shared by the Matchups tab and This Week so both show the same number.
+// Pre-game: home spread = team ratings (point margin, last four games) + head-to-head
+// + 2.5 for home field + the QB/RB-versus-defense matchup edge; win chance is a
+// logistic curve of the spread (6.5-point scale).
+function winModel(ka,kh){
+ var a=T[ka],h=T[kh];
+ var pair=[ka,kh].sort().join('-'),hh=H2H[pair]||[0,"These teams haven't met this season"],mAH=hh[0]*(ka<kh?-1:1);
+ var adj=clamp(0.15*mAH,-3,3);
+ var ma=mf(h),mh=mf(a),gA=gain(a,ma),gH=gain(h,mh),mu=clamp((gH-gA)/30,-2.5,2.5);
+ var sp=rating(h)-rating(a)+adj+2.5,spread=sp+mu;
+ return {SP:sp,mu:mu,hh:hh,spread:spread,pH:100/(1+Math.exp(-spread/6.5))};
+}
+// In-game: the same curve, applied to the home lead plus the share of the pre-game
+// spread still to be played, with the scale shrinking as time runs out. Having the
+// ball is worth 1 point, 3 in the red zone. At kickoff this equals the pre-game number.
+function winLive(M,lead,rem,pos,rz){
+ var r=Math.max(rem,0)/3600,edge=lead+M.spread*r+(pos?pos*(rz?3:1):0);
+ if(r<=0){if(edge!==0||!pos)return edge>0?100:edge<0?0:50;}
+ var sc=6.5*Math.sqrt(Math.max(r,1/360));
+ return 100/(1+Math.exp(-edge/sc));
+}
 function render(){
  document.querySelectorAll('.tk[data-k]').forEach(function(d){
   // A team sitting in the Away or Home box leaves the selection grid until it's sent back.
@@ -759,12 +780,9 @@ function render(){
  document.getElementById('reset').style.display=(slots[0]||slots[1])?'inline-block':'none';
  if(!both)return;
  var ka=slots[0],kh=slots[1],a=T[ka],h=T[kh];
- var pair=[ka,kh].sort().join('-'),hh=H2H[pair]||[0,"These teams haven't met this season"],mAH=hh[0]*(ka<kh?-1:1);
- var adj=clamp(0.15*mAH,-3,3);
- var ma=mf(h),mh=mf(a),gA=gain(a,ma),gH=gain(h,mh),mu=clamp((gH-gA)/30,-2.5,2.5);
- SP=rating(h)-rating(a)+adj+2.5;
- var spread=SP+mu;
- var pH=Math.round(100/(1+Math.exp(-spread/6.5))),pA=100-pH;
+ var pair=[ka,kh].sort().join('-'),M=winModel(ka,kh),hh=M.hh,mu=M.mu;
+ SP=M.SP;
+ var pH=Math.round(M.pH),pA=100-pH;
  document.getElementById('n0').textContent=a.n;document.getElementById('n1').textContent=h.n;
  var b0=document.getElementById('b0'),b1=document.getElementById('b1');
  b0.style.background=a.p;b0.style.color='#FFFFFF';b0.textContent=pA+'%';
@@ -1729,8 +1747,8 @@ function wkTeam(t,sc,lo,ball){
 }
 var WPM=(function(){try{return localStorage.getItem('nml-wp')==='pre'?'pre':'live'}catch(e){return 'live'}})();
 function wpFmt(x){return x>0&&x<1?'<1%':x<100&&x>99?'>99%':Math.round(x)+'%'}
-// The two sides always add up to 100: round one, give the other the rest.
-function wpPair(aw){var a=wpFmt(aw);if(/[<>]/.test(a))return [a,wpFmt(100-aw)];var r=Math.round(aw);return [r+'%',(100-r)+'%']}
+// The two sides always add up to 100: round the home side, give the away side the rest.
+function wpPair(aw){var a=wpFmt(aw);if(/[<>]/.test(a))return [a,wpFmt(100-aw)];var h=Math.round(100-aw);return [(100-h)+'%',h+'%']}   // rounds the home side first, as the Matchups tab does
 function hexRGB(h){h=String(h||'').replace('#','');if(h.length===3)h=h.replace(/./g,'$&$&');var n=parseInt(h,16);return isNaN(n)?[128,128,128]:[n>>16&255,n>>8&255,n&255]}
 function wpColors(a,h){
  var A=T[tk(a)]||{},H=T[tk(h)]||{},ca=A.p||'#555',ch=H.p||'#999';
@@ -1739,7 +1757,11 @@ function wpColors(a,h){
  return [ca,ch];
 }
 function wkWin(g){
- var on=g.st==='in',done=g.st==='post',pre=g.wp0,now=g.wp;
+ var on=g.st==='in',done=g.st==='post',ka=tk(g.a),kh=tk(g.h);
+ if(!T[ka]||!T[kh])return '';
+ var M=winModel(ka,kh),pre=M.pH,now=null;
+ if(done&&g.as!=null)now=g.hs>g.as?100:g.hs<g.as?0:50;
+ else if(on&&g.as!=null&&g.rem!=null)now=winLive(M,g.hs-g.as,g.rem,g.pos===g.h?1:g.pos===g.a?-1:0,g.rz);
  var useLive=WPM==='live'&&(on||done)&&now!=null,hw=useLive?now:pre;
  if(hw==null)return '';
  var aw=100-hw,c=wpColors(g.a,g.h);
