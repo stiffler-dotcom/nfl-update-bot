@@ -533,6 +533,17 @@ class FrontPage(unittest.TestCase):
         self.assertIsNone(live.build_week_doc(bot, 2026, 14, "now", fetch=lambda url: self._board()))
 
 
+class QuarterScores(unittest.TestCase):
+    def test_line_scores(self):
+        from nfl_bot.live import _linescores, quarter_scores
+        side = lambda *v: {"linescores": [{"value": float(x), "period": i + 1} for i, x in enumerate(v)]}
+        ls = _linescores({"away": side(6, 3, 0, 0), "home": side(0, 10, 7, 10)})
+        self.assertEqual(ls, [[6, 3, 0, 0], [0, 10, 7, 10]])
+        self.assertEqual(quarter_scores(ls, 9, 27), ls)
+        self.assertIsNone(quarter_scores(ls, 9, 24))          # doesn't add up to the verified final
+        self.assertIsNone(_linescores({"away": side(6, 3), "home": side(0, 10)}))
+
+
 class SourceRanking(unittest.TestCase):
     CARD = ('<div class="d3-l-col__col-12" id="{a}-at-{h}-2026-reg-{w}"><div class="nfl-o-matchup-cards '
             'nfl-o-matchup-cards--{state}" data-gametime="{t}"><div class="nfl-o-matchup-cards__header">'

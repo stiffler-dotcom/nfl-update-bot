@@ -208,6 +208,14 @@ Site: NFL Matchup Lab, artifact `4ff953d7-9d3c-450f-9f54-1b7df38ce59e`.
 Unchanged documents are skipped, finished weeks are never rewritten, and points
 already written are never changed.
 
+Each final game has a **Q1 Q2 Q3 Q4** row. Picking a quarter switches that card's
+win bar to the chance at the end of that quarter: the same model as the live number
+(the score after the quarter and the time left, no possession), with the pre-kickoff
+mark kept on the bar and the path from kickoff to that quarter written under it.
+Picking the same quarter again goes back to the final view. The quarter scores come
+from ESPN's line score and are kept only when they add up to the final score that the
+official club site and the other sources verified; otherwise the row isn't shown.
+
 ## Schedule
 
 Recommended (times ET):

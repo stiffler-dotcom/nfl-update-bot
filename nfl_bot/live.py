@@ -104,9 +104,30 @@ def parse_live(data: dict) -> dict[tuple[str, str], dict]:
             "rz": 1 if state == "in" and sit.get("isRedZone") else 0,
             "last": _tidy(((sit.get("lastPlay") or {}).get("text")) or "") if state == "in" else "",
             "rem": _remaining(status) if state == "in" else None,
+            "ls": _linescores(sides) if state == "post" else None,
         }
         out[(away, home)] = rec
     return out
+
+
+def _linescores(sides: dict):
+    """Points per period, [[away...], [home...]] (Q1-Q4, then overtime), or None."""
+    rows = []
+    for side in ("away", "home"):
+        pts = sorted((ls for ls in sides[side].get("linescores") or [] if _int(ls.get("period")) is not None),
+                     key=lambda ls: _int(ls.get("period")))
+        vals = [_int(ls.get("value", ls.get("displayValue"))) for ls in pts]
+        if len(vals) < 4 or any(v is None for v in vals):
+            return None
+        rows.append(vals)
+    return rows if len(rows[0]) == len(rows[1]) else None
+
+
+def quarter_scores(ls, away_score, home_score):
+    """The quarter scores, only when they add up to the verified final score."""
+    if not ls or away_score is None or home_score is None:
+        return None
+    return ls if (sum(ls[0]), sum(ls[1])) == (away_score, home_score) else None
 
 
 def _remaining(status: dict) -> int:
@@ -217,6 +238,9 @@ def build_week_doc(bot, season: int, week: int, stamp: str, existing: dict | Non
             return summary
 
         rec["rem"] = lv.get("rem") if rec["st"] == "in" else None
+        # Score after each quarter (finals only): ESPN's line score, kept only when it adds up
+        # to the final that the official club site and the other sources agreed on.
+        rec["ls"] = quarter_scores(lv.get("ls"), rec["as"], rec["hs"]) if rec["st"] == "post" and rec["v"] else None
         if rec["st"] == "post":
             if old.get("st") == "post" and old.get("lk") == "score" and old.get("last"):
                 rec["last"], rec["lk"] = old["last"], "score"
