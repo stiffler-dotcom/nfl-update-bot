@@ -838,6 +838,13 @@ render();
 
 <div id="v-po" style="display:none">
 <style>
+.pk-tog{display:flex;width:100%;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between;border:0;border-radius:6px;padding:2px 0;margin:0;text-align:left;background:transparent}
+.pk-tog:focus-visible{outline:2px solid #E8601C;outline-offset:2px}
+.pk-tr{display:inline-flex;align-items:center;gap:10px;margin-left:auto}
+.pk-hint{font-size:12px;font-weight:600;color:#E8601C}
+.pk-chev{width:8px;height:8px;border-right:2px solid var(--text-secondary);border-bottom:2px solid var(--text-secondary);transform:rotate(45deg);margin:-4px 4px 0 0;transition:transform .2s}
+.pk-tog[aria-expanded=true] .pk-chev{transform:rotate(-135deg);margin-top:4px}
+.pk-tog[aria-expanded=true] .pk-hint{display:none}
 .po-head{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;justify-content:space-between;margin:0 0 10px}
 .po-legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--text-secondary)}
 .mk{display:inline-block;min-width:16px;padding:0 4px;border-radius:4px;font-size:11px;font-weight:700;line-height:16px;text-align:center;background:var(--bg-neutral);color:var(--text-secondary)}
@@ -900,8 +907,9 @@ button.tm:disabled{cursor:default;color:var(--text-primary);opacity:1}
  <div id="po-off"><p class="sm">The bracket appears after the bot's next verified update.</p></div>
 </div>
 <div class="card" style="margin-bottom:12px">
- <div class="po-head"><p class="sec" style="margin:0">Create your own bracket <span class="sm" id="pk-which" style="font-weight:400"></span></p><span class="sm" id="pk-score"></span></div>
- <p class="sm" style="margin:0 0 10px" id="pk-sub">Tap the team you think wins each game. Winners move on, and the #1 seed plays the lowest seed left in the Divisional round, just like the real thing.</p>
+ <button type="button" id="pk-tog" class="pk-tog" aria-expanded="false" aria-controls="pk-body"><span class="sec" style="margin:0">Create your own bracket <span class="sm" id="pk-which" style="font-weight:400"></span></span><span class="pk-tr"><span class="sm" id="pk-score"></span><span class="pk-hint" id="pk-hint">Open</span><span class="pk-chev" aria-hidden="true"></span></span></button>
+ <div id="pk-body" hidden>
+ <p class="sm" style="margin:10px 0 10px" id="pk-sub">Tap the team you think wins each game. Winners move on, and the #1 seed plays the lowest seed left in the Divisional round, just like the real thing.</p>
  <div class="po-note" id="pk-note"></div>
  <div id="pk-br"></div>
  <div class="po-act">
@@ -913,6 +921,7 @@ button.tm:disabled{cursor:default;color:var(--text-primary);opacity:1}
   <button type="button" id="pk-prev" class="pk-arr" aria-label="Previous bracket">&#8249;</button>
   <div class="pk-mid"><span id="pk-lbl">Bracket 1 of 3</span><div id="pk-dots" class="pk-dots"></div></div>
   <button type="button" id="pk-next" class="pk-arr" aria-label="Next bracket">&#8250;</button>
+ </div>
  </div>
 </div>
 <div class="card">
@@ -1690,6 +1699,7 @@ function renderLB(){var el=$('lb');if(!el||!PO.doc)return;var locked=isLocked(),
  if(need.length&&S.user&&S.user.profiles)S.user.profiles(need).then(function(ps){need.forEach(function(id){PO.names[id]=(ps&&ps[id]&&ps[id].name)||'Someone'});renderLB()}).catch(function(){need.forEach(function(id){PO.names[id]='Someone'})})}
 function renderPO(){renderOfficial();renderPicks();renderLB();if(VIEW==='p')renderBar()}
 try{var lb=JSON.parse(localStorage.getItem('nml-brk')||'null');if(lb)setBKS(listOf(lb),lb.cur)}catch(e){}
+$('pk-tog').addEventListener('click',function(){var o=this.getAttribute('aria-expanded')!=='true';this.setAttribute('aria-expanded',String(o));$('pk-body').hidden=!o;if(o)renderPicks()});
 $('pk-prev').addEventListener('click',function(){goBK(BKS.cur-1)});
 $('pk-next').addEventListener('click',function(){goBK(BKS.cur+1)});
 $('pk-dots').addEventListener('click',function(e){var b=e.target.closest('[data-bk]');if(b)goBK(+b.dataset.bk)});
