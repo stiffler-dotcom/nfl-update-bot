@@ -165,7 +165,14 @@ main{padding-top:4px!important}
 .wp-q{display:flex;gap:6px;justify-content:center;margin-top:8px}
 .wp-q button{font-size:12px;padding:3px 0;width:44px;border-radius:999px;font-weight:600}
 .wp-q button[aria-pressed=true]{background:var(--text-primary);color:var(--bg);border-color:var(--text-primary)}
-.wp-path{font-size:11.5px;color:var(--text-secondary);text-align:center;margin-top:5px}
+.gm-potg .potg-m{display:block;margin-top:4px;font-size:12px;color:var(--text-secondary)}
+.gm-sp{margin-top:10px;border-top:1px solid var(--border);padding-top:8px;font-size:12.5px}
+.gm-sp summary{cursor:pointer;font-weight:600;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--text-secondary)}
+.gm-sp ol{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.gm-sp li{display:grid;grid-template-columns:auto 1fr auto;gap:2px 8px;padding-left:8px;border-left:3px solid var(--border-strong)}
+.gm-sp .sp-q{color:var(--text-secondary);font-variant-numeric:tabular-nums;white-space:nowrap}
+.gm-sp .sp-s{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gm-sp .sp-x{grid-column:1/-1}
 .wp-note{font-size:11px;color:var(--text-muted);margin-top:3px;text-align:center}
 .gm-pre{font-size:13px;color:var(--text-secondary);text-align:center;margin-top:8px}
 </style>
@@ -1781,7 +1788,7 @@ function wkWin(g){
  var lab='Chance to win, '+kind.toLowerCase()+': '+wkName(g.a)+' '+P[0]+', '+wkName(g.h)+' '+P[1]+(mk?'. Before kickoff it was '+wkName(g.a)+' '+P0[0]+', '+wkName(g.h)+' '+P0[1]:'');
  return '<div class="wp" role="img" aria-label="'+esc(lab)+'"><div class="wp-lbl"><span>'+P[0]+'</span><span class="wp-k">Win chance \u00b7 '+kind+'</span><span>'+P[1]+'</span></div>'+
   '<div class="wp-bar"><i style="width:'+aw+'%;background:'+c[0]+'"></i><i style="flex:1;background:'+c[1]+'"></i>'+mk+'</div>'+
-  (mk?'<div class="wp-note">Line marks the pre-kickoff split ('+esc(g.a)+' '+P0[0]+', '+esc(g.h)+' '+P0[1]+')</div>':'')+'</div>';
+  (mk?'<div class="wp-note">Kickoff: '+esc(g.a)+' '+P0[0]+' \u00b7 '+esc(g.h)+' '+P0[1]+' (line on the bar)</div>':'')+'</div>';
 }
 function wkQBtns(g){
  if(g.st!=='post'||!g.ls)return '';
@@ -1790,15 +1797,34 @@ function wkQBtns(g){
  return h+'</div>';
 }
 function wkWinQ(g,M,q){
+ // Same layout as the final view: only the bar and its two numbers move; the kickoff split stays below.
  var hw=wkQuarter(M,g,q),aw=100-hw,pre=M.pH,c=wpColors(g.a,g.h),P=wpPair(aw),P0=wpPair(100-pre);
- var sa=qSum(g.ls[0],q),sh=qSum(g.ls[1],q);
- // From the start: the winner's chance at kickoff and after each quarter up to the one picked.
- var homeWon=g.hs>=g.as,w=homeWon?g.h:g.a,path=[esc(w)+' '+(homeWon?P0[1]:P0[0])+' at kickoff'];
- for(var n=1;n<=q;n++){var x=wpPair(100-wkQuarter(M,g,n));path.push((n===q?'<b>':'')+'Q'+n+' '+(homeWon?x[1]:x[0])+(n===q?'</b>':''))}
- var lab='Chance to win at the end of Q'+q+', score '+wkName(g.a)+' '+sa+', '+wkName(g.h)+' '+sh+': '+wkName(g.a)+' '+P[0]+', '+wkName(g.h)+' '+P[1]+'. Before kickoff it was '+wkName(g.a)+' '+P0[0]+', '+wkName(g.h)+' '+P0[1];
- return '<div class="wp" role="img" aria-label="'+esc(lab)+'"><div class="wp-lbl"><span>'+P[0]+'</span><span class="wp-k">End of Q'+q+' \u00b7 '+esc(g.a)+' '+sa+', '+esc(g.h)+' '+sh+'</span><span>'+P[1]+'</span></div>'+
+ var lab='Chance to win at the end of Q'+q+': '+wkName(g.a)+' '+P[0]+', '+wkName(g.h)+' '+P[1]+'. At kickoff it was '+wkName(g.a)+' '+P0[0]+', '+wkName(g.h)+' '+P0[1];
+ return '<div class="wp" role="img" aria-label="'+esc(lab)+'"><div class="wp-lbl"><span>'+P[0]+'</span><span class="wp-k">Win chance \u00b7 End of Q'+q+'</span><span>'+P[1]+'</span></div>'+
   '<div class="wp-bar"><i style="width:'+aw+'%;background:'+c[0]+'"></i><i style="flex:1;background:'+c[1]+'"></i><b class="wp-mk" style="left:'+(100-pre)+'%" title="Pre-kickoff"></b></div>'+
-  '<div class="wp-path">'+path.join(' \u2192 ')+'</div></div>';
+  '<div class="wp-note">Kickoff: '+esc(g.a)+' '+P0[0]+' \u00b7 '+esc(g.h)+' '+P0[1]+' (line on the bar)</div></div>';
+}
+// Play of the game: of the scoring plays and turnovers, the one that moved the winner's
+// chance the most, rated with the site's own model (same as the live number).
+function wkPotg(g){
+ var ka=tk(g.a),kh=tk(g.h);if(!g.pk||!g.pk.length||!T[ka]||!T[kh])return null;
+ var M=winModel(ka,kh),dir=g.hs>g.as?1:g.hs<g.as?-1:0,best=null;
+ function side(t){return t===g.h?1:t===g.a?-1:0}
+ g.pk.forEach(function(k){
+  var h0=winLive(M,k.b[1]-k.b[0],k.r0,side(k.o),k.y0!=null&&k.y0<=20?1:0),
+      h1=winLive(M,k.a[1]-k.a[0],k.r1,side(k.n),k.y1!=null&&k.y1<=20?1:0),
+      sw=dir?(h1-h0)*dir:Math.abs(h1-h0);
+  if(!best||sw>best.sw)best={k:k,sw:sw,h0:h0,h1:h1};
+ });
+ return best;
+}
+function wkScoring(g){
+ if(!g.sp||!g.sp.length)return '';
+ var rows=g.sp.map(function(r){
+  var c=(T[tk(r.t)]||{}).p||'var(--border-strong)',x=esc(r.x).replace(/^((?:[A-Z][\w.'\u2019-]*\s){1,3}?[A-Z][\w.'\u2019-]*)(?=\s\d)/,'<b>$1</b>');
+  return '<li style="border-left-color:'+c+'"><span class="sp-q">Q'+(r.p>4?'OT':r.p)+' '+esc(r.c)+' \u00b7 '+esc(r.t)+'</span><span></span><span class="sp-s">'+r.as+'\u2013'+r.hs+'</span><span class="sp-x">'+x+'</span></li>';
+ }).join('');
+ return '<details class="gm-sp"><summary>Scoring plays ('+g.sp.length+') \u00b7 score shown '+esc(g.a)+'\u2013'+esc(g.h)+'</summary><ol>'+rows+'</ol></details>';
 }
 function wkCard(g){
  var on=g.st==='in',done=g.st==='post',started=on||done,tm=wkTime(g.k,g.kv);
@@ -1810,7 +1836,11 @@ function wkCard(g){
  var h='<article class="gm'+(on?' live':'')+'" aria-label="'+esc(lab)+'"><div class="gm-top"><span><span class="gm-st">'+esc(st)+'</span>'+kt+'</span><span class="gm-src">'+src+'</span></div>'+
   '<div class="gm-row">'+wkTeam(g.a,started?g.as:null,aLo,on&&g.pos===g.a)+'<div class="gm-mid">'+(started?'':'at')+'</div>'+wkTeam(g.h,started?g.hs:null,hLo,on&&g.pos===g.h)+'</div>'+wkWin(g)+wkQBtns(g);
  if(on&&(g.pos||g.dd))h+='<div class="gm-sit">'+(g.pos?esc(wkName(g.pos))+' ball':'')+(g.pos&&g.dd?' \u00b7 ':'')+esc(g.dd||'')+(g.rz?' \u00b7 <span class="rz">Red zone</span>':'')+'</div>';
- if(started&&g.last)h+='<div class="gm-last"><b>'+(g.lk==='score'?'Last score':'Latest play')+'</b>'+esc(g.last)+'</div>';
+ var pg=done?wkPotg(g):null;
+ if(pg){var k=pg.k,w=g.hs>=g.as?g.h:g.a,fw=function(x){return wpFmt(w===g.h?x:100-x)};
+  h+='<div class="gm-last gm-potg"><b>Play of the game</b>'+esc(k.x)+'<span class="potg-m">Q'+(k.p>4?'OT':k.p)+' '+esc(k.c)+' \u00b7 '+esc(wkName(w))+' chance to win '+fw(pg.h0)+' \u2192 '+fw(pg.h1)+'</span></div>'}
+ else if(started&&g.last)h+='<div class="gm-last"><b>'+(g.lk==='score'?'Last score':'Latest play')+'</b>'+esc(g.last)+'</div>';
+ if(done)h+=wkScoring(g);
  else if(on)h+='<div class="gm-last"><b>Latest play</b><span class="sm">Waiting for the first play description.</span></div>';
  if(!started&&g.st!=='ppd')h+='<div class="gm-pre">Kicks off '+esc(tm.time==='Time to be set'?tm.day+', time to be set':tm.time)+(g.tv?' on '+esc(g.tv):'')+'</div>';
  return h+'</article>';

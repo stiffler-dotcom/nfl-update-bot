@@ -544,6 +544,56 @@ class QuarterScores(unittest.TestCase):
         self.assertIsNone(_linescores({"away": side(6, 3), "home": side(0, 10)}))
 
 
+class ScoringPlays(unittest.TestCase):
+    def summary(self, final_play_score=(7, 3)):
+        team = lambda ab: {"abbreviation": ab}
+        play = lambda t, per, clk, a, h, text, **kw: dict({"type": {"text": t}, "period": {"number": per},
+                     "clock": {"displayValue": clk}, "awayScore": a, "homeScore": h, "text": text}, **kw)
+        return {
+            "header": {"competitions": [{"competitors": [{"id": "1", "team": {"abbreviation": "MIN"}},
+                                                          {"id": "2", "team": {"abbreviation": "NE"}}]}]},
+            "scoringPlays": [
+                {"type": {"abbreviation": "FG"}, "text": "Andy Borregales 47 Yd Field Goal", "period": {"number": 2},
+                 "clock": {"displayValue": "2:41"}, "team": team("NE"), "awayScore": 0, "homeScore": 3},
+                {"type": {"abbreviation": "TD"}, "text": "Jordan Mason 3 Yd Rush (Will Reichard Kick)", "period": {"number": 3},
+                 "clock": {"displayValue": "6:09"}, "team": team("MIN"), "awayScore": final_play_score[0], "homeScore": final_play_score[1]}],
+            "drives": {"previous": [
+                {"team": team("NE"), "result": "FG", "plays": [
+                    play("Rush", 2, "3:10", 0, 0, "run", start={"yardsToEndzone": 30}),
+                    play("Field Goal Good", 2, "2:41", 0, 3, "A.Borregales 47 yard field goal is GOOD.", start={"yardsToEndzone": 29})]},
+                {"team": team("MIN"), "result": "DOWNS", "plays": [
+                    play("Pass Incompletion", 3, "9:24", 0, 3, "(Shotgun) K.Cousins pass incomplete short left to A.Jones.",
+                         start={"yardsToEndzone": 13}, end={"yardsToEndzone": 13, "team": {"id": "1"}}),
+                    play("Timeout", 3, "9:20", 0, 3, "Timeout #1 by NE.")]},
+                {"team": team("MIN"), "result": "TD", "plays": [
+                    play("Rushing Touchdown", 3, "6:09", 7, 3, "J.Mason up the middle for 3 yards, TOUCHDOWN.", start={"yardsToEndzone": 3})]},
+            ]},
+        }
+
+    def test_scoring_list_and_key_plays(self):
+        from nfl_bot.live import scoring_and_key_plays
+        sp, pk = scoring_and_key_plays(self.summary(), "MIN", "NE", (7, 3))
+        self.assertEqual([(r["t"], r["c"], r["as"], r["hs"]) for r in sp], [("NE", "2:41", 0, 3), ("MIN", "6:09", 7, 3)])
+        self.assertEqual([r["k"] for r in pk], ["FG", "DOWNS", "TD"])
+        fg, downs, td = pk
+        self.assertEqual((fg["x"], fg["b"], fg["a"], fg["o"], fg["n"]), ("Andy Borregales 47 Yd Field Goal", [0, 0], [0, 3], "NE", "MIN"))
+        self.assertEqual((downs["x"], downs["o"], downs["n"], downs["y0"], downs["y1"]),
+                         ("Turnover on downs: K.Cousins pass incomplete short left to A.Jones.", "MIN", "NE", 13, 87))
+        self.assertEqual((td["r0"], td["r1"], td["n"]), (2 * 900 + 9 * 60 + 20 - 900, 900 + 369, "NE"))
+
+    def test_held_when_scores_do_not_reach_the_final(self):
+        from nfl_bot.live import scoring_and_key_plays
+        self.assertEqual(scoring_and_key_plays(self.summary(), "MIN", "NE", (10, 3)), (None, None))
+        self.assertEqual(scoring_and_key_plays(self.summary((7, 0)), "MIN", "NE", (7, 0)), (None, None))  # score went down
+
+    def test_first_sentence(self):
+        from nfl_bot.live import _first_sentence
+        self.assertEqual(_first_sentence("J.Allen up the middle to NE 1 for no gain (C.Elliss).The Replay Official reviewed it."),
+                         "J.Allen up the middle to NE 1 for no gain (C.Elliss).")
+        self.assertEqual(_first_sentence("K.Cousins pass deep left intended for T.Hockenson INTERCEPTED by C.Woodson at NE 26. C.Woodson pushed ob."),
+                         "K.Cousins pass deep left intended for T.Hockenson INTERCEPTED by C.Woodson at NE 26.")
+
+
 class SourceRanking(unittest.TestCase):
     CARD = ('<div class="d3-l-col__col-12" id="{a}-at-{h}-2026-reg-{w}"><div class="nfl-o-matchup-cards '
             'nfl-o-matchup-cards--{state}" data-gametime="{t}"><div class="nfl-o-matchup-cards__header">'

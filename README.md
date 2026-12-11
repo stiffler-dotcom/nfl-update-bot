@@ -208,13 +208,27 @@ Site: NFL Matchup Lab, artifact `4ff953d7-9d3c-450f-9f54-1b7df38ce59e`.
 Unchanged documents are skipped, finished weeks are never rewritten, and points
 already written are never changed.
 
-Each final game has a **Q1 Q2 Q3 Q4** row. Picking a quarter switches that card's
-win bar to the chance at the end of that quarter: the same model as the live number
-(the score after the quarter and the time left, no possession), with the pre-kickoff
-mark kept on the bar and the path from kickoff to that quarter written under it.
-Picking the same quarter again goes back to the final view. The quarter scores come
-from ESPN's line score and are kept only when they add up to the final score that the
-official club site and the other sources verified; otherwise the row isn't shown.
+Each final game has a **Q1 Q2 Q3 Q4** row. Picking a quarter changes only the win
+bar and its two numbers to the chance at the end of that quarter: the same model as
+the live number (the score after the quarter and the time left, no possession). The
+kickoff split for both teams stays under the bar. Picking the same quarter again goes
+back to the final view. The quarter scores come from ESPN's line score and are kept only
+when they add up to the final score that the official club site and the other sources
+verified; otherwise the row isn't shown.
+
+Each final game also shows:
+
+- **Play of the game** (in place of the last score): of every scoring play and turnover
+  (interception, lost fumble, turnover on downs, missed or blocked kick), the one that
+  moved the winner's chance the most, rated with the site's own model from the score,
+  time left, and who had the ball (inside the 20 counts as red zone) just before and
+  just after the play. The card shows the winner's chance before and after it.
+- **Scoring plays**, collapsed under the card: quarter, clock, team, the play with the
+  scorer in bold, and the score after it.
+
+Both come from ESPN's game summary (the club sites don't publish play-by-play), fetched
+once per final game and kept. They're used only when the scoring plays step up, never
+down, to exactly the verified final score; otherwise the card falls back to the last score.
 
 ## Schedule
 

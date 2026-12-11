@@ -27,6 +27,8 @@ model (the same formula the Matchups tab uses), from the score, `rem` and `pos`.
 """
 from __future__ import annotations
 
+import re
+
 import logging
 
 from .models import FINAL, IN_PROGRESS, POSTPONED
@@ -151,6 +153,116 @@ def _int(v):
         return None
 
 
+_ADMIN = ("timeout", "end period", "end of half", "end of game", "two-minute", "end quarter")
+_PREFIX = re.compile(r"^\s*(\((shotgun|no huddle|no huddle, shotgun|pistol)\)\s*)+", re.I)
+
+
+def _secs(clock) -> int | None:
+    clock = clock or {}
+    if clock.get("value") is not None and _int(clock.get("value")) is not None:
+        return _int(clock.get("value"))
+    mm, _, ss = (clock.get("displayValue") or "").partition(":")
+    if _int(mm) is None:
+        return None
+    return _int(mm) * 60 + (_int(ss) or 0)
+
+
+def _game_left(period: int, secs: int) -> int:
+    """Seconds left in the game for the model: regulation time, or the overtime clock."""
+    return max(0, (4 - period) * 900 + min(secs, 900)) if period <= 4 else max(0, secs)
+
+
+def _first_sentence(text: str, limit: int = 140) -> str:
+    """'K.Cousins pass ... INTERCEPTED by C.Woodson at NE 26. C.Woodson pushed ob ...' -> first sentence."""
+    text = " ".join(text.split())
+    text = re.split(r"\s*(?:The Replay Official|Replay Assistant|The ruling on the field|The play was reviewed)", text)[0]
+    m = re.search(r"\b[A-Z]{2,3} \d{1,2}\.(?=\s)|[a-z)\]]\.(?=\s+[A-Z])", text[30:])
+    if m:
+        text = text[: 30 + m.end()]
+    return _tidy(text, limit)
+
+
+def _short_clock(secs: int) -> str:
+    return f"{secs // 60}:{secs % 60:02d}"
+
+
+def scoring_and_key_plays(summary: dict, away: str, home: str, final_score: tuple[int, int]):
+    """Scoring plays (who scored, when, score after) and candidate key plays for the
+    page's "play of the game": every scoring play and turnover, with the score, time
+    left, and who had the ball and where, before and after it. The page rates each
+    with the site's own win model and shows the one that moved the winner most.
+
+    Returned only when the scoring plays step up to the verified final score; else (None, None).
+    """
+    ids = {}
+    for c in ((summary.get("header") or {}).get("competitions") or [{}])[0].get("competitors") or []:
+        t = canonical_team(((c.get("team") or {}).get("abbreviation")))
+        if t:
+            ids[str(c.get("id") or (c.get("team") or {}).get("id"))] = t
+    other = {away: home, home: away}
+
+    sp = []
+    for x in summary.get("scoringPlays") or []:
+        team = canonical_team(((x.get("team") or {}).get("abbreviation")))
+        per, secs = _int((x.get("period") or {}).get("number")), _secs(x.get("clock"))
+        a, h = _int(x.get("awayScore")), _int(x.get("homeScore"))
+        if team not in other or per is None or secs is None or a is None or h is None:
+            return None, None
+        sp.append({"p": per, "c": _short_clock(secs), "t": team, "k": ((x.get("type") or {}).get("abbreviation")) or "",
+                   "x": _tidy(x.get("text") or "", 140), "as": a, "hs": h})
+    steps = [(0, 0)] + [(r["as"], r["hs"]) for r in sp]
+    if steps[-1] != tuple(final_score) or any(b[0] < a[0] or b[1] < a[1] for a, b in zip(steps, steps[1:])):
+        return None, None
+    nice = {(r["p"], r["c"], r["as"], r["hs"]): r["x"] for r in sp}
+
+    pk, prev = [], (0, 0, 1, 3600)          # away, home, period, game seconds left before the play
+    for d in (summary.get("drives") or {}).get("previous") or []:
+        offense = canonical_team(((d.get("team") or {}).get("abbreviation")))
+        plays = d.get("plays") or []
+        real = [p for p in plays if not any(w in ((p.get("type") or {}).get("text") or "").lower() for w in _ADMIN)]
+        last_real = real[-1] if real else None
+        for p in plays:
+            kind = ((p.get("type") or {}).get("text") or "")
+            per, secs = _int((p.get("period") or {}).get("number")), _secs(p.get("clock"))
+            a, h = _int(p.get("awayScore")), _int(p.get("homeScore"))
+            if per is None or secs is None or a is None or h is None or offense not in other:
+                continue
+            left = _game_left(per, secs)
+            b_as, b_hs, _, b_left = prev
+            prev = (a, h, per, left)
+            low = kind.lower()
+            if any(w in low for w in _ADMIN):
+                continue
+            scored = (a, h) != (b_as, b_hs)
+            missed = "field goal missed" in low or "blocked" in low
+            downs = d.get("result") == "DOWNS" and p is last_real
+            turnover = bool(p.get("isTurnover")) or "interception" in low or "fumble recovery (opponent)" in low
+            if not (scored or missed or downs or turnover):
+                continue
+            if scored:
+                scorer = away if a > b_as else home
+                safety = (a - b_as if scorer == away else h - b_hs) == 2 and "safety" in (low + (p.get("text") or "").lower())
+                after = scorer if safety else other[scorer]
+                k = "SAF" if safety else ("TD" if (a - b_as) + (h - b_hs) >= 6 else "FG")
+            else:
+                after = other[offense]
+                k = "INT" if "interception" in low else "FUM" if "fumble" in low else "DOWNS" if downs else "MISS"
+            st, en = p.get("start") or {}, p.get("end") or {}
+            y0 = _int(st.get("yardsToEndzone"))
+            y1 = None
+            if not scored:
+                ye, et = _int(en.get("yardsToEndzone")), ids.get(str(((en.get("team") or {}).get("id"))))
+                if ye is not None:
+                    y1 = ye if et == after else 100 - ye
+            text = nice.get((per, _short_clock(secs), a, h)) or _first_sentence(_PREFIX.sub("", p.get("text") or ""))
+            if k == "DOWNS":
+                text = "Turnover on downs: " + text
+            pk.append({"p": per, "c": _short_clock(secs), "k": k, "x": text,
+                       "b": [b_as, b_hs], "a": [a, h], "r0": b_left, "r1": left,
+                       "o": offense, "n": after, "y0": y0, "y1": y1})
+    return sp, pk
+
+
 def last_play_from_summary(summary: dict, final: bool) -> tuple[str, str]:
     """Latest play (live) or last scoring play (final) from ESPN's game summary."""
     if final:
@@ -242,10 +354,14 @@ def build_week_doc(bot, season: int, week: int, stamp: str, existing: dict | Non
         # to the final that the official club site and the other sources agreed on.
         rec["ls"] = quarter_scores(lv.get("ls"), rec["as"], rec["hs"]) if rec["st"] == "post" and rec["v"] else None
         if rec["st"] == "post":
-            if old.get("st") == "post" and old.get("lk") == "score" and old.get("last"):
-                rec["last"], rec["lk"] = old["last"], "score"
+            # Fetched once per final game, then kept from the page's current document.
+            if old.get("st") == "post" and "sp" in old and old.get("as") == rec["as"] and old.get("hs") == rec["hs"]:
+                rec["sp"], rec["pk"] = old.get("sp"), old.get("pk")
+                rec["last"], rec["lk"] = old.get("last", ""), old.get("lk", "")
             else:
                 rec["last"], rec["lk"] = last_play_from_summary(summ(), True)
+                if rec["v"] and rec["as"] is not None:
+                    rec["sp"], rec["pk"] = scoring_and_key_plays(summ(), g.away, g.home, (rec["as"], rec["hs"]))
         elif rec["st"] == "in" and not rec["last"]:
             rec["last"], rec["lk"] = last_play_from_summary(summ(), False)
         games.append(rec)
