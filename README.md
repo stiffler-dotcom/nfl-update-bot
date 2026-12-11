@@ -152,6 +152,13 @@ the score appears under each helmet, with the clock, who has the ball, down and
 distance, and a one-line description of the latest play; final games show the
 last scoring play. Live games are outlined in green.
 
+Each game also shows each team's chance to win as a bar in team colors. A
+toggle switches every game between the live number (ESPN's play-by-play win
+probability, 100/0 once final) and the pre-kickoff number (ESPN's Matchup
+Predictor, frozen at kickoff); in live mode a line on the bar marks the
+pre-kickoff split. Win chance is an ESPN model estimate, so it is labelled as
+ESPN's rather than put through the two-source check.
+
 Kickoff times and final scores follow the two-source rule. Live scores and play
 text come from ESPN while a game is on (TheSportsDB's free feed has no in-game
 data), so the page marks them "ESPN live" until a second source matches; a

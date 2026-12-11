@@ -496,6 +496,16 @@ class FrontPage(unittest.TestCase):
         pre = live.parse_live(self._board(state="pre", name="STATUS_SCHEDULED", sit=False))[("KC", "CIN")]
         self.assertEqual((pre["q"], pre["pos"], pre["last"]), ("", None, ""))
 
+    def test_win_chance(self):
+        from nfl_bot import live
+        pre = {"predictor": {"homeTeam": {"gameProjection": "42.6"}, "awayTeam": {"gameProjection": "57"}}}
+        self.assertEqual(live.win_probs(pre), (42.6, None))
+        on = {"winprobability": [{"homeWinPercentage": 0.3046}, {"homeWinPercentage": 0.7712}]}
+        self.assertEqual(live.win_probs(on), (30.5, 77.1))
+        board = self._board()
+        board["events"][0]["competitions"][0]["situation"]["lastPlay"]["probability"] = {"homeWinPercentage": 0.618}
+        self.assertEqual(live.parse_live(board)[("KC", "CIN")]["wp"], 61.8)
+
     def test_summary_plays(self):
         from nfl_bot import live
         s = {"drives": {"current": {"plays": [{"text": "J.Burrow sacked at CIN 20 for -6 yards"}]}},

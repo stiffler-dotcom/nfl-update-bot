@@ -100,7 +100,7 @@ main{padding-top:4px!important}
 <div class="navrow"><div style="display:flex;flex-wrap:wrap;gap:8px" role="tablist"><button id="nv-w" role="tab">This Week</button><button id="nv-r" role="tab">Rankings</button><button id="nv-m" role="tab">Matchups</button><button id="nv-f" role="tab">Fantasy</button><button id="nv-p" role="tab">Playoffs</button></div>
 </div>
 <h1 id="pg-t">This Week</h1>
-<p id="pg-s" class="pg-s">Every game this week, with live scores and the latest play once a game kicks off.</p>
+<p id="pg-s" class="pg-s">Every game this week, with each team's chance to win, live scores and the latest play once a game kicks off.</p>
 </div>
 </header>
 <div id="adreq" class="modal" hidden>
@@ -152,11 +152,22 @@ main{padding-top:4px!important}
 @media(prefers-color-scheme:dark){.gm-sit .rz{color:#ff8a80}}
 .gm-last{font-size:13px;line-height:1.45;margin-top:8px;padding-top:8px;border-top:0.5px solid var(--border-strong)}
 .gm-last b{display:block;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted);margin-bottom:1px}
+.wp{margin-top:10px}
+.wp-lbl{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;margin-bottom:3px}
+.wp-k{font-size:11px;font-weight:500;color:var(--text-muted);text-transform:uppercase;letter-spacing:.04em}
+.wp-bar{position:relative;display:flex;height:8px;border-radius:4px;overflow:hidden;background:var(--bg-neutral)}
+.wp-bar i{display:block;height:100%;transition:width .5s ease}
+.wp-bar i+i{box-shadow:inset 2px 0 0 var(--bg)}
+.wp-mk{position:absolute;top:-1px;bottom:-1px;width:2px;margin-left:-1px;background:var(--text-primary);border-radius:1px}
+.wp-sw{display:inline-flex;border:1px solid var(--border-strong);border-radius:8px;overflow:hidden;margin-left:auto}
+.wp-sw button{border:0;border-radius:0;font-size:12px;padding:4px 10px}
+.wp-sw button[aria-pressed=true]{background:var(--text-primary);color:var(--bg);font-weight:600}
+.wp-note{font-size:11px;color:var(--text-muted);margin-top:3px;text-align:center}
 .gm-pre{font-size:13px;color:var(--text-secondary);text-align:center;margin-top:8px}
 </style>
 <div class="wk-sum" id="wk-sum" aria-live="polite"><span>The schedule loads from the bot's verified data.</span></div>
 <div id="wk-games"></div>
-<p class="sm" style="margin:16px 0 0">Schedules and final scores are confirmed by ESPN and TheSportsDB before they are marked verified. Live scores and the latest play come from ESPN while a game is on, so they are marked "ESPN live" until a second source matches. The page refreshes on its own as the bot posts updates during games.</p>
+<p class="sm" style="margin:16px 0 0">Schedules and final scores are confirmed by ESPN and TheSportsDB before they are marked verified. Live scores and the latest play come from ESPN while a game is on, so they are marked "ESPN live" until a second source matches. Win chances are ESPN's estimates: the pre-kickoff number is its Matchup Predictor, and the live number updates with each play. The Matchups tab uses this site's own model, so its numbers can differ. The page refreshes on its own as the bot posts updates during games.</p>
 </div>
 <div id="v-match" style="display:none">
 <h2 class="sr-only">Tap any two of the 32 NFL team helmets, switching between the NFC and AFC divisions, to fill the away and home slots, then use the swap button to switch home field. Shows a win probability, the reason, projected yards with each player's last five games, a breakout report, and a defense report with sacks and yards allowed over the last five games.</h2>
@@ -1705,6 +1716,30 @@ function wkTeam(t,sc,lo,ball){
  return '<div class="gm-t">'+(T[tk(t)]?helmet(tk(t),92,WK.doc&&WK.doc.rec&&WK.doc.rec[t]):'')+'<div class="gm-n">'+esc(wkName(t))+(ball?'<span class="ball" role="img" aria-label="has the ball"></span>':'')+'</div>'+
   (sc==null?'':'<div class="gm-sc'+(lo?' lo':'')+'">'+sc+'</div>')+'</div>';
 }
+var WPM=(function(){try{return localStorage.getItem('nml-wp')==='pre'?'pre':'live'}catch(e){return 'live'}})();
+function wpFmt(x){return x>0&&x<1?'<1%':x<100&&x>99?'>99%':Math.round(x)+'%'}
+// The two sides always add up to 100: round one, give the other the rest.
+function wpPair(aw){var a=wpFmt(aw);if(/[<>]/.test(a))return [a,wpFmt(100-aw)];var r=Math.round(aw);return [r+'%',(100-r)+'%']}
+function hexRGB(h){h=String(h||'').replace('#','');if(h.length===3)h=h.replace(/./g,'$&$&');var n=parseInt(h,16);return isNaN(n)?[128,128,128]:[n>>16&255,n>>8&255,n&255]}
+function wpColors(a,h){
+ var A=T[tk(a)]||{},H=T[tk(h)]||{},ca=A.p||'#555',ch=H.p||'#999';
+ var x=hexRGB(ca),y=hexRGB(ch),d=Math.abs(x[0]-y[0])+Math.abs(x[1]-y[1])+Math.abs(x[2]-y[2]);
+ if(d<120)ch=H.s||ch;                       // two dark navies: use the home team's second color
+ return [ca,ch];
+}
+function wkWin(g){
+ var on=g.st==='in',done=g.st==='post',pre=g.wp0,now=g.wp;
+ var useLive=WPM==='live'&&(on||done)&&now!=null,hw=useLive?now:pre;
+ if(hw==null)return '';
+ var aw=100-hw,c=wpColors(g.a,g.h);
+ var kind=useLive?(done?'Final':'Live'):'Pre-kickoff';
+ var mk=useLive&&pre!=null?'<b class="wp-mk" style="left:'+(100-pre)+'%" title="Pre-kickoff"></b>':'';
+ var P=wpPair(aw),P0=pre!=null?wpPair(100-pre):null;
+ var lab='Chance to win, '+kind.toLowerCase()+': '+wkName(g.a)+' '+P[0]+', '+wkName(g.h)+' '+P[1]+(mk?'. Before kickoff it was '+wkName(g.a)+' '+P0[0]+', '+wkName(g.h)+' '+P0[1]:'');
+ return '<div class="wp" role="img" aria-label="'+esc(lab)+'"><div class="wp-lbl"><span>'+P[0]+'</span><span class="wp-k">Win chance \u00b7 '+kind+'</span><span>'+P[1]+'</span></div>'+
+  '<div class="wp-bar"><i style="width:'+aw+'%;background:'+c[0]+'"></i><i style="flex:1;background:'+c[1]+'"></i>'+mk+'</div>'+
+  (mk?'<div class="wp-note">Line marks the pre-kickoff split ('+esc(g.a)+' '+P0[0]+', '+esc(g.h)+' '+P0[1]+')</div>':'')+'</div>';
+}
 function wkCard(g){
  var on=g.st==='in',done=g.st==='post',started=on||done,tm=wkTime(g.k,g.kv);
  var st=on?(g.q||'Live'):done?(g.q||'Final'):g.st==='ppd'?'Postponed':tm.time;
@@ -1713,7 +1748,7 @@ function wkCard(g){
  var aLo=done&&g.as<g.hs,hLo=done&&g.hs<g.as;
  var lab=wkName(g.a)+' at '+wkName(g.h)+(started&&g.as!=null?', '+g.as+' to '+g.hs:'')+', '+st;
  var h='<article class="gm'+(on?' live':'')+'" aria-label="'+esc(lab)+'"><div class="gm-top"><span><span class="gm-st">'+esc(st)+'</span>'+kt+'</span><span class="gm-src">'+src+'</span></div>'+
-  '<div class="gm-row">'+wkTeam(g.a,started?g.as:null,aLo,on&&g.pos===g.a)+'<div class="gm-mid">'+(started?'':'at')+'</div>'+wkTeam(g.h,started?g.hs:null,hLo,on&&g.pos===g.h)+'</div>';
+  '<div class="gm-row">'+wkTeam(g.a,started?g.as:null,aLo,on&&g.pos===g.a)+'<div class="gm-mid">'+(started?'':'at')+'</div>'+wkTeam(g.h,started?g.hs:null,hLo,on&&g.pos===g.h)+'</div>'+wkWin(g);
  if(on&&(g.pos||g.dd))h+='<div class="gm-sit">'+(g.pos?esc(wkName(g.pos))+' ball':'')+(g.pos&&g.dd?' \u00b7 ':'')+esc(g.dd||'')+(g.rz?' \u00b7 <span class="rz">Red zone</span>':'')+'</div>';
  if(started&&g.last)h+='<div class="gm-last"><b>'+(g.lk==='score'?'Last score':'Latest play')+'</b>'+esc(g.last)+'</div>';
  else if(on)h+='<div class="gm-last"><b>Latest play</b><span class="sm">Waiting for the first play description.</span></div>';
@@ -1727,7 +1762,8 @@ function renderWeek(){
  gs.forEach(function(g){n[g.st==='in'?'in':g.st==='post'?'post':'pre']++});
  $('wk-sum').innerHTML='<b style="color:var(--text-primary);font-size:15px">'+esc(d.label||('Week '+d.week))+'</b>'+
   (n.in?'<span class="wk-pill">'+n.in+' LIVE</span>':'<span class="wk-pill off">NO GAMES ON NOW</span>')+
-  '<span>'+n.post+' final \u00b7 '+n.pre+' upcoming</span><span id="wk-ago">Updated '+wkAgo(d.updatedAt)+'</span>';
+  '<span>'+n.post+' final \u00b7 '+n.pre+' upcoming</span><span id="wk-ago">Updated '+wkAgo(d.updatedAt)+'</span>'+
+  '<span class="wp-sw" role="group" aria-label="Win chance to show"><button type="button" data-wpm="live" aria-pressed="'+(WPM==='live')+'">Live win %</button><button type="button" data-wpm="pre" aria-pressed="'+(WPM==='pre')+'">Pre-kickoff</button></span>';
  // Grouped by day, each day in kickoff order; games still waiting for a kickoff time go last.
  gs.sort(function(x,y){var tx=wkTime(x.k,x.kv).time==='Time to be set',ty=wkTime(y.k,y.kv).time==='Time to be set';
   return tx!==ty?(tx?1:-1):x.k<y.k?-1:x.k>y.k?1:x.a<y.a?-1:x.a>y.a?1:0});
@@ -1736,6 +1772,7 @@ function renderWeek(){
  days.forEach(function(k){html+='<h2 class="wk-slot">'+esc(k)+'</h2><div class="wk-grid">'+by[k].map(wkCard).join('')+'</div>'});
  box.innerHTML=html;
 }
+$('wk-sum').addEventListener('click',function(e){var b=e.target.closest('[data-wpm]');if(!b)return;WPM=b.dataset.wpm;try{localStorage.setItem('nml-wp',WPM)}catch(x){}renderWeek()});
 setInterval(function(){var e=$('wk-ago');if(e&&WK.doc)e.textContent='Updated '+wkAgo(WK.doc.updatedAt)},30000);
 
 /* ---------- connect ---------- */
@@ -1778,7 +1815,7 @@ function route(){
  $('v-po').style.display=v==='p'?'block':'none';
  [['nv-w','w'],['nv-m','m'],['nv-f','f'],['nv-r','r'],['nv-p','p']].forEach(function(b){var e=$(b[0]);e.style.borderColor=v===b[1]?'var(--text-primary)':'';e.style.fontWeight=v===b[1]?'600':'400'});
  document.title=v==='f'?'Fantasy | NFL Matchup Lab':v==='r'?'Rankings | NFL Matchup Lab':v==='p'?'Playoffs | NFL Matchup Lab':v==='m'?'NFL Matchup Lab':'This Week | NFL Matchup Lab';
- var PG={w:['This Week','Every game this week, with live scores and the latest play once a game kicks off.'],m:['NFL Matchup Lab','Win probability, projected yards and breakout picks for any two teams, built from each team\'s last five games.'],
+ var PG={w:['This Week','Every game this week, with each team\'s chance to win, live scores and the latest play once a game kicks off.'],m:['NFL Matchup Lab','Win probability, projected yards and breakout picks for any two teams, built from each team\'s last five games.'],
   f:['Fantasy Trade Lab','Mock trades for your ESPN league, see if they\'re fair, and find better deals, all from stats two sources verified.'],
   r:['Power Rankings','Weekly team and player rankings for all 32 teams, NFC and AFC, built only from results two sources confirmed.'],
   p:['Playoff Bracket','The real bracket fills in as teams clinch, then fill out your own and see how your picks stack up.']};

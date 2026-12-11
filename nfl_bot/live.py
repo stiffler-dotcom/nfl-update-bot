@@ -14,12 +14,15 @@ Writes one document, site/week:
   pos    team with the ball          dd  down and distance, e.g. "3rd & 4 at CIN 32"
   rz     1 in the red zone           last  the latest play ("score" plays for final games)
   lk     "play" or "score": what `last` describes
+  wp     home team's chance to win now, in percent (live; 100/0/50 once final)
+  wp0    home team's chance to win before kickoff (ESPN's Matchup Predictor, frozen at kickoff)
   rec    {team: "W-L(-T)"} from verified final games, shown on the helmets
 
 Live scores and plays come from ESPN while a game is on; TheSportsDB rarely has
 in-game scores on its free feed, so a live score carries v=0 until it agrees.
 A final score shows as verified once both sources match (the same rule as the
-rest of the site). Play descriptions exist only on ESPN and are labelled so.
+rest of the site). Play descriptions and win chances exist only on ESPN and are
+labelled so: win chance is a model's estimate, not a fact two sources can confirm.
 """
 from __future__ import annotations
 
@@ -99,9 +102,37 @@ def parse_live(data: dict) -> dict[tuple[str, str], dict]:
             "dd": (sit.get("downDistanceText") or "") if state == "in" else "",
             "rz": 1 if state == "in" and sit.get("isRedZone") else 0,
             "last": _tidy(((sit.get("lastPlay") or {}).get("text")) or "") if state == "in" else "",
+            "wp": _pct(((sit.get("lastPlay") or {}).get("probability") or {}).get("homeWinPercentage"))
+                  if state == "in" else None,
         }
         out[(away, home)] = rec
     return out
+
+
+def _pct(v, scale=100.0):
+    """0.6123 -> 61.2 (home win chance in percent), or None."""
+    try:
+        x = float(v) * scale
+    except (TypeError, ValueError):
+        return None
+    return round(min(100.0, max(0.0, x)), 1)
+
+
+def win_probs(summary: dict) -> tuple[float | None, float | None]:
+    """(pre-kickoff, latest) home win chance in percent from ESPN's game summary.
+
+    Before kickoff ESPN's Matchup Predictor gives the pre-kickoff number; once the
+    game is on, its play-by-play win probability starts from the opening play.
+    """
+    pre = None
+    pred = (summary.get("predictor") or {}).get("homeTeam") or {}
+    if pred.get("gameProjection") not in (None, ""):
+        pre = _pct(pred.get("gameProjection"), 1.0)
+    wp = summary.get("winprobability") or []
+    if pre is None and wp:
+        pre = _pct(wp[0].get("homeWinPercentage"))
+    now = _pct(wp[-1].get("homeWinPercentage")) if wp else None
+    return pre, now
 
 
 def _int(v):
@@ -177,14 +208,42 @@ def build_week_doc(bot, season: int, week: int, stamp: str, existing: dict | Non
                     rec["v"] = 1
         # Play text: the scoreboard's lastPlay while live; for a final game, its last
         # scoring play (fetched once, then kept from the page's current document).
+        # Win chance (home team, percent): wp now, wp0 before kickoff. wp0 follows
+        # ESPN's predictor until kickoff, then stays as it was.
+        old = prev_games.get(key) or {}
+        summary = None
+
+        def summ():
+            nonlocal summary
+            if summary is None:
+                summary = _summary(fetch, rec["id"])
+            return summary
+
+        rec["wp0"], rec["wp"] = None, None
+        if rec["st"] == "pre":
+            rec["wp0"] = win_probs(summ())[0] if rec["id"] else None
+            if rec["wp0"] is None:
+                rec["wp0"] = old.get("wp0")
+        elif rec["st"] in ("in", "post"):
+            rec["wp0"] = old.get("wp0")
+            if rec["st"] == "in":
+                rec["wp"] = lv.get("wp")
+                if rec["wp"] is None or rec["wp0"] is None:
+                    pre, now = win_probs(summ())
+                    rec["wp"] = rec["wp"] if rec["wp"] is not None else now
+                    rec["wp0"] = rec["wp0"] if rec["wp0"] is not None else pre
+            else:
+                a_, h_ = rec["as"], rec["hs"]
+                rec["wp"] = None if a_ is None else 100.0 if h_ > a_ else 0.0 if h_ < a_ else 50.0
+                if rec["wp0"] is None:
+                    rec["wp0"] = win_probs(summ())[0]
         if rec["st"] == "post":
-            old = prev_games.get(key) or {}
             if old.get("st") == "post" and old.get("lk") == "score" and old.get("last"):
                 rec["last"], rec["lk"] = old["last"], "score"
             else:
-                rec["last"], rec["lk"] = _summary_play(fetch, rec["id"], True)
+                rec["last"], rec["lk"] = last_play_from_summary(summ(), True)
         elif rec["st"] == "in" and not rec["last"]:
-            rec["last"], rec["lk"] = _summary_play(fetch, rec["id"], False)
+            rec["last"], rec["lk"] = last_play_from_summary(summ(), False)
         games.append(rec)
     games.sort(key=lambda r: (r["k"], r["a"]))
     teams = {t for g in games for t in (g["a"], g["h"])}
@@ -206,14 +265,14 @@ def records(stored_games, held_keys, teams) -> dict[str, str]:
     return {k: f"{w.get(k, 0)}-{l.get(k, 0)}" + (f"-{t[k]}" if t.get(k) else "") for k in sorted(teams)}
 
 
-def _summary_play(fetch, event_id, final):
+def _summary(fetch, event_id) -> dict:
     if not event_id:
-        return "", ""
+        return {}
     try:
-        return last_play_from_summary(fetch(f"{BASE}/summary?event={event_id}"), final)
+        return fetch(f"{BASE}/summary?event={event_id}") or {}
     except Exception as err:
         log.warning("live: summary for %s failed (%s)", event_id, err)
-        return "", ""
+        return {}
 
 
 def front_week(bot) -> tuple[int, int]:
