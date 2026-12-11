@@ -838,6 +838,7 @@ render();
 
 <div id="v-po" style="display:none">
 <style>
+.pk-lb{margin-top:16px;padding-top:14px;border-top:0.5px solid var(--border-strong)}
 .pk-tog{display:flex;width:100%;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between;border:0;border-radius:6px;padding:2px 0;margin:0;text-align:left;background:transparent}
 .pk-tog:focus-visible{outline:2px solid #E8601C;outline-offset:2px}
 .pk-tr{display:inline-flex;align-items:center;gap:10px;margin-left:auto}
@@ -922,12 +923,12 @@ button.tm:disabled{cursor:default;color:var(--text-primary);opacity:1}
   <div class="pk-mid"><span id="pk-lbl">Bracket 1 of 3</span><div id="pk-dots" class="pk-dots"></div></div>
   <button type="button" id="pk-next" class="pk-arr" aria-label="Next bracket">&#8250;</button>
  </div>
+ <div class="pk-lb">
+  <div class="po-head"><p class="sec" style="margin:0">Bracket standings</p><span class="sm" id="lb-st"></span></div>
+  <div class="scroll" id="lb"><p class="sm" style="margin:0">No brackets yet. Be the first to fill one in.</p></div>
+  <p class="sm" style="margin:8px 0 0">Points per correct pick: Wild Card 1, Divisional 2, Conference 4, Super Bowl 8 (30 in all). Ties go to the closest Super Bowl total-points guess. Scores count only picks made before the first Wild Card kickoff, and use results two sources confirmed.</p>
  </div>
-</div>
-<div class="card">
- <div class="po-head"><p class="sec" style="margin:0">Bracket standings</p><span class="sm" id="lb-st"></span></div>
- <div class="scroll" id="lb"><p class="sm" style="margin:0">No brackets yet. Be the first to fill one in.</p></div>
- <p class="sm" style="margin:8px 0 0">Points per correct pick: Wild Card 1, Divisional 2, Conference 4, Super Bowl 8 (30 in all). Ties go to the closest Super Bowl total-points guess. Scores count only picks made before the first Wild Card kickoff, and use results two sources confirmed.</p>
+ </div>
 </div>
 </div>
 
