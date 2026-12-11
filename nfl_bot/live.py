@@ -188,11 +188,12 @@ def _short_clock(secs: int) -> str:
 
 def scoring_and_key_plays(summary: dict, away: str, home: str, final_score: tuple[int, int]):
     """Scoring plays (who scored, when, score after) and candidate key plays for the
-    page's "play of the game": every scoring play and turnover, with the score, time
+    page's "play of the game" (final) or "biggest swing so far" (live): every scoring play and turnover, with the score, time
     left, and who had the ball and where, before and after it. The page rates each
     with the site's own win model and shows the one that moved the winner most.
 
-    Returned only when the scoring plays step up to the verified final score; else (None, None).
+    Returned only when the scoring plays step up to the given score (the verified final,
+    or the current score of a live game); else (None, None).
     """
     ids = {}
     for c in ((summary.get("header") or {}).get("competitions") or [{}])[0].get("competitors") or []:
@@ -216,12 +217,19 @@ def scoring_and_key_plays(summary: dict, away: str, home: str, final_score: tupl
     nice = {(r["p"], r["c"], r["as"], r["hs"]): r["x"] for r in sp}
 
     pk, prev = [], (0, 0, 1, 3600)          # away, home, period, game seconds left before the play
-    for d in (summary.get("drives") or {}).get("previous") or []:
+    drives = summary.get("drives") or {}
+    seen_ids = set()
+    for d in (drives.get("previous") or []) + ([drives["current"]] if drives.get("current") else []):
         offense = canonical_team(((d.get("team") or {}).get("abbreviation")))
         plays = d.get("plays") or []
         real = [p for p in plays if not any(w in ((p.get("type") or {}).get("text") or "").lower() for w in _ADMIN)]
         last_real = real[-1] if real else None
         for p in plays:
+            pid = p.get("id")
+            if pid is not None:
+                if pid in seen_ids:
+                    continue            # a live game's current drive can repeat the last one listed
+                seen_ids.add(pid)
             kind = ((p.get("type") or {}).get("text") or "")
             per, secs = _int((p.get("period") or {}).get("number")), _secs(p.get("clock"))
             a, h = _int(p.get("awayScore")), _int(p.get("homeScore"))
@@ -362,8 +370,14 @@ def build_week_doc(bot, season: int, week: int, stamp: str, existing: dict | Non
                 rec["last"], rec["lk"] = last_play_from_summary(summ(), True)
                 if rec["v"] and rec["as"] is not None:
                     rec["sp"], rec["pk"] = scoring_and_key_plays(summ(), g.away, g.home, (rec["as"], rec["hs"]))
-        elif rec["st"] == "in" and not rec["last"]:
-            rec["last"], rec["lk"] = last_play_from_summary(summ(), False)
+        elif rec["st"] == "in":
+            if not rec["last"]:
+                rec["last"], rec["lk"] = last_play_from_summary(summ(), False)
+            # Biggest swing so far: the same key plays as a final game, checked against the
+            # current score; if the play-by-play lags the score, keep the last run's list.
+            if rec["as"] is not None and rec["hs"] is not None:
+                _, pk = scoring_and_key_plays(summ(), g.away, g.home, (rec["as"], rec["hs"]))
+                rec["pk"] = pk if pk is not None else (old.get("pk") if old.get("st") == "in" else None)
         games.append(rec)
     games.sort(key=lambda r: (r["k"], r["a"]))
     teams = {t for g in games for t in (g["a"], g["h"])}

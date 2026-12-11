@@ -581,6 +581,16 @@ class ScoringPlays(unittest.TestCase):
                          ("Turnover on downs: K.Cousins pass incomplete short left to A.Jones.", "MIN", "NE", 13, 87))
         self.assertEqual((td["r0"], td["r1"], td["n"]), (2 * 900 + 9 * 60 + 20 - 900, 900 + 369, "NE"))
 
+    def test_live_game_current_drive(self):
+        from nfl_bot.live import scoring_and_key_plays
+        sm = self.summary()
+        last = sm["drives"]["previous"].pop()               # the TD drive is still "current" ...
+        last["plays"][0]["id"] = "9"
+        sm["drives"]["previous"].append(dict(last))         # ... and also listed last, as ESPN can do live
+        sm["drives"]["current"] = last
+        _, pk = scoring_and_key_plays(sm, "MIN", "NE", (7, 3))
+        self.assertEqual([r["k"] for r in pk], ["FG", "DOWNS", "TD"])   # counted once
+
     def test_held_when_scores_do_not_reach_the_final(self):
         from nfl_bot.live import scoring_and_key_plays
         self.assertEqual(scoring_and_key_plays(self.summary(), "MIN", "NE", (10, 3)), (None, None))

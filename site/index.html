@@ -1806,9 +1806,10 @@ function wkWinQ(g,M,q){
 }
 // Play of the game: of the scoring plays and turnovers, the one that moved the winner's
 // chance the most, rated with the site's own model (same as the live number).
+// Final games: the swing toward the winner. Live games: the biggest swing either way so far.
 function wkPotg(g){
  var ka=tk(g.a),kh=tk(g.h);if(!g.pk||!g.pk.length||!T[ka]||!T[kh])return null;
- var M=winModel(ka,kh),dir=g.hs>g.as?1:g.hs<g.as?-1:0,best=null;
+ var M=winModel(ka,kh),dir=g.st==='post'?(g.hs>g.as?1:g.hs<g.as?-1:0):0,best=null;
  function side(t){return t===g.h?1:t===g.a?-1:0}
  g.pk.forEach(function(k){
   var h0=winLive(M,k.b[1]-k.b[0],k.r0,side(k.o),k.y0!=null&&k.y0<=20?1:0),
@@ -1836,12 +1837,14 @@ function wkCard(g){
  var h='<article class="gm'+(on?' live':'')+'" aria-label="'+esc(lab)+'"><div class="gm-top"><span><span class="gm-st">'+esc(st)+'</span>'+kt+'</span><span class="gm-src">'+src+'</span></div>'+
   '<div class="gm-row">'+wkTeam(g.a,started?g.as:null,aLo,on&&g.pos===g.a)+'<div class="gm-mid">'+(started?'':'at')+'</div>'+wkTeam(g.h,started?g.hs:null,hLo,on&&g.pos===g.h)+'</div>'+wkWin(g)+wkQBtns(g);
  if(on&&(g.pos||g.dd))h+='<div class="gm-sit">'+(g.pos?esc(wkName(g.pos))+' ball':'')+(g.pos&&g.dd?' \u00b7 ':'')+esc(g.dd||'')+(g.rz?' \u00b7 <span class="rz">Red zone</span>':'')+'</div>';
- var pg=done?wkPotg(g):null;
- if(pg){var k=pg.k,w=g.hs>=g.as?g.h:g.a,fw=function(x){return wpFmt(w===g.h?x:100-x)};
-  h+='<div class="gm-last gm-potg"><b>Play of the game</b>'+esc(k.x)+'<span class="potg-m">Q'+(k.p>4?'OT':k.p)+' '+esc(k.c)+' \u00b7 '+esc(wkName(w))+' chance to win '+fw(pg.h0)+' \u2192 '+fw(pg.h1)+'</span></div>'}
+ var pg=started?wkPotg(g):null,pgH='',same=on&&pg&&g.last&&g.last===pg.k.x;
+ if(pg){var k=pg.k,w=done?(g.hs>=g.as?g.h:g.a):(pg.h1>=pg.h0?g.h:g.a),fw=function(x){return wpFmt(w===g.h?x:100-x)};
+  pgH='<div class="gm-last gm-potg"><b>'+(done?'Play of the game':same?'Latest play \u00b7 biggest swing so far':'Biggest swing so far')+'</b>'+esc(k.x)+'<span class="potg-m">Q'+(k.p>4?'OT':k.p)+' '+esc(k.c)+' \u00b7 '+esc(wkName(w))+' chance to win '+fw(pg.h0)+' \u2192 '+fw(pg.h1)+'</span></div>'}
+ if((done||same)&&pgH)h+=pgH;
  else if(started&&g.last)h+='<div class="gm-last"><b>'+(g.lk==='score'?'Last score':'Latest play')+'</b>'+esc(g.last)+'</div>';
- if(done)h+=wkScoring(g);
  else if(on)h+='<div class="gm-last"><b>Latest play</b><span class="sm">Waiting for the first play description.</span></div>';
+ if(on&&!same)h+=pgH;
+ if(done)h+=wkScoring(g);
  if(!started&&g.st!=='ppd')h+='<div class="gm-pre">Kicks off '+esc(tm.time==='Time to be set'?tm.day+', time to be set':tm.time)+(g.tv?' on '+esc(g.tv):'')+'</div>';
  return h+'</article>';
 }

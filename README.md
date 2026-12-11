@@ -223,6 +223,10 @@ Each final game also shows:
   moved the winner's chance the most, rated with the site's own model from the score,
   time left, and who had the ball (inside the 20 counts as red zone) just before and
   just after the play. The card shows the winner's chance before and after it.
+- While a game is on, the same rating runs on the plays so far and the card shows the
+  **biggest swing so far** (either team) under the latest play, refreshed with each live
+  update; it's checked against the current score, and if the play-by-play lags the
+  score the previous update's pick stays.
 - **Scoring plays**, collapsed under the card: quarter, clock, team, the play with the
   scorer in bold, and the score after it.
 
