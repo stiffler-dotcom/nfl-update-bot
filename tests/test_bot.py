@@ -659,6 +659,39 @@ class Drives(unittest.TestCase):
         self.assertEqual(fg["pl"][0]["f"], "")          # a kick: no yards to show
 
 
+class Nflverse(unittest.TestCase):
+    def source(self):
+        import gzip, io
+        from nfl_bot.sources.nflverse import NflverseSource
+        rows = ("play_id,week,away_team,home_team,posteam,play_type,yards_gained,penalty,desc\n"
+                "100,13,MIN,NE,MIN,pass,70,0,pass for 70\n"
+                "200,13,MIN,NE,MIN,run,4,0,run for 5\n"
+                "300,13,MIN,NE,MIN,pass,-5,0,sacked for -5\n"
+                "100,13,LA,KC,LA,run,3,0,Rams use LA\n")
+        buf = io.BytesIO()
+        with gzip.GzipFile(fileobj=buf, mode="wb") as f:
+            f.write(rows.encode())
+        return NflverseSource(opener=lambda url: buf.getvalue())
+
+    def test_reads_games_with_canonical_teams(self):
+        src = self.source()
+        self.assertEqual(src.game(2026, 13, "MIN", "NE")["200"]["yards"], 4)
+        self.assertIn("100", src.game(2026, 13, "LAR", "KC"))
+        self.assertIsNone(src.game(2026, 14, "MIN", "NE"))
+
+    def test_second_check_on_yards(self):
+        from nfl_bot.live import check_with_nflverse
+        dr = {"pl": [{"i": "100", "g": 70, "x": "for 70 yards"},          # agrees: kept
+                     {"i": "200", "g": 5, "x": "for 5 yards"},            # disagrees: hidden
+                     {"i": "300", "g": None, "x": "sacked for -5 yards"},  # ESPN's stat was wrong, text and NFL agree
+                     {"i": "400", "g": 3, "x": "for 3 yards"},            # not in nflverse: left as is
+                     {"i": "100", "g": None, "f": "PEN", "x": "penalty"}]}
+        out = check_with_nflverse(dr, self.source().game(2026, 13, "MIN", "NE"))
+        self.assertEqual([(p["g"], p.get("v")) for p in out["pl"]], [(70, 1), (None, 0), (-5, 1), (3, None), (None, None)])
+        self.assertEqual(out["nv"], 1)
+        self.assertIsNone(check_with_nflverse(None, {}))
+
+
 class SourceRanking(unittest.TestCase):
     CARD = ('<div class="d3-l-col__col-12" id="{a}-at-{h}-2026-reg-{w}"><div class="nfl-o-matchup-cards '
             'nfl-o-matchup-cards--{state}" data-gametime="{t}"><div class="nfl-o-matchup-cards__header">'

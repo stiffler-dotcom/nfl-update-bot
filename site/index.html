@@ -1860,15 +1860,15 @@ function wkYds(n){return n==null?'':n===1||n===-1?n+' yd':n+' yds'}
 function wkPlays(dr,live){
  var n=dr.pl.length;
  return '<ol class="gb-pl">'+dr.pl.map(function(p,i){
-  var na=p.f!=null,gk=na||p.g==null?'nk':p.g>0?'up':p.g<0?'dn':'',gt=na?(p.f==='PEN'?'PEN':''):p.g==null?'—':p.g>0?'+'+p.g:String(p.g);
+  var na=p.f!=null,gk=na||p.g==null?'nk':p.g>0?'up':p.g<0?'dn':'',gt=na?esc(p.f):p.g==null?'—':p.g>0?'+'+p.g:String(p.g);
   var cls=(live&&i===n-1?'now ':'')+(p.s?'sc':'');
   return '<li class="'+cls+'"'+(p.s?' style="border-left-color:'+((T[tk(dr.t)]||{}).p||'var(--border-strong)')+'"':'')+'><span class="dd">'+(live&&i===n-1?'<b>Latest</b> · ':'')+'Q'+(p.p>4?'OT':p.p)+' '+esc(p.c)+(p.dd?' · '+esc(p.dd):'')+'</span>'+
-   '<span class="g '+gk+'"'+(p.g==null&&!na?' title="Yardage not shown: ESPN\'s numbers for this play don\'t agree with each other"':'')+'>'+gt+'</span><span class="x">'+esc(p.x)+'</span></li>';
+   '<span class="g '+gk+'"'+(p.g==null&&!na?' title="Yardage not shown: the sources\' numbers for this play don\'t agree"':p.v===1?' title="Yards confirmed by the NFL\'s play-by-play (nflverse)"':'')+'>'+gt+'</span><span class="x">'+esc(p.x)+'</span></li>';
  }).join('')+'</ol>';
 }
 function wkDriveHead(dr,live){
  var bits=[dr.n!=null?dr.n+(dr.n===1?' play':' plays'):'',dr.y!=null?wkYds(dr.y):'',dr.tm,'from '+dr.s];
- return '<span class="gb-h">'+(live?'Current drive':'Go-ahead drive')+' · '+esc(wkName(dr.t))+'</span>'+
+ return '<span class="gb-h">'+(live?'Current drive':'Go-ahead drive')+' · '+esc(wkName(dr.t))+(dr.nv?' <span title="Every play\'s yards checked against the NFL\'s play-by-play (nflverse)" style="text-transform:none;letter-spacing:0;font-weight:500">\u00b7 \u2713 yards checked with NFL play-by-play</span>':'')+'</span>'+
   '<div class="gb-m">'+esc(bits.filter(Boolean).join(' · '))+(dr.r&&!live?' · <b>'+esc(dr.r)+'</b>':'')+(live?'':'<br>Q'+(dr.p>4?'OT':dr.p)+' '+esc(dr.c)+' · put '+esc(wkName(dr.t))+' ahead for good')+'</div>';
 }
 function wkDrives(g,on){
@@ -1899,7 +1899,7 @@ function wkBack(g,on,done){
  h+=wkDrives(g,on);
  if(done)h+=wkScoring(g);
  if(!g.dv&&!(g.dr&&g.dr.pl))h+='<p class="gb-note">Drive details appear after the bot’s next update, once ESPN’s play-by-play matches the '+(done?'verified final':'current')+' score.</p>';
- else h+='<p class="gb-note">Play-by-play from ESPN'+(on?', as of the update '+esc(wkAgo(WK.doc.updatedAt))+' (it refreshes about hourly on game days)':'')+'. A yardage number shows only when ESPN’s stat, the play text and the change in field position all agree; otherwise you see —.</p>';
+ else h+='<p class="gb-note">Play-by-play from ESPN'+(on?', as of the update '+esc(wkAgo(WK.doc.updatedAt))+' (it refreshes about hourly on game days)':'')+'. A yardage number shows only when ESPN’s stat, the play text and the change in field position all agree'+(g.dr&&g.dr.nv?', and the NFL’s own play-by-play (nflverse) has the same number':done?'; a day or so after the game the NFL’s own play-by-play (nflverse) checks them again':'')+'. Otherwise you see —.</p>';
  return h;
 }
 function wkCard(g){

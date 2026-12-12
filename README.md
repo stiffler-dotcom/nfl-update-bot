@@ -17,7 +17,7 @@ thing**.
 |---|---|
 | Primary | the official club sites (all 32 teams' own websites) |
 | Secondary | ESPN (its game data carries the DraftKings betting lines). DraftKings' own feed refuses automated cloud requests, so it isn't read directly. |
-| Tertiary | TheSportsDB, Sleeper |
+| Tertiary | TheSportsDB, Sleeper, nflverse (play-by-play from the NFL's own stats feed) |
 
 Sources are asked in that order, and when several agree the highest-ranked one's
 record is published. When a club site reports an item, two lower-ranked sources
@@ -186,7 +186,19 @@ yards are shown only when ESPN's three numbers agree: the stat field, the
 yardage in the play text, and the change in field position (when the same team
 keeps the ball and there's no penalty); otherwise the page shows a dash. Kicks
 show no number and plays wiped out by a penalty show "PEN". A drive's net yards
-are checked against its start and end spots the same way. Live drive detail is
+are checked against its start and end spots the same way.
+
+**Second check from nflverse.** nflverse publishes every play of the season,
+built from the NFL's own game-stats feed (GSIS), as one file per season on
+GitHub (about 13 MB, cached for 3 hours). It updates after games, about once a
+day, so it checks final games. ESPN's play ids end with the NFL's play id, so the
+two line up play for play. Once nflverse has a final game, the go-ahead drive is
+checked again: a play's yards stay only if nflverse has the same number (a play
+ESPN contradicted itself on is shown when nflverse matches the yards in ESPN's
+play text), and the card says "yards checked with NFL play-by-play".
+Interceptions and lost fumbles show "INT" / "FUM" instead of a yardage, because
+their text carries the return, not a gain. In Week 13, 1,647 of 1,650 plays
+with an ESPN yardage matched nflverse; the other 3 show a dash. Live drive detail is
 as fresh as the last sync (about hourly on game days).
 
 Each game also shows each team's chance to win as a bar in team colors, from

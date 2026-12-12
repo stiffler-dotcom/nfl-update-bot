@@ -23,7 +23,9 @@ Writes one document, site/week:
          or the winner's go-ahead-for-good drive once final (w "win"); same fields as dv plus
          pl [{p, c, dd down and distance, x play text, g yards (None unless ESPN's stat field,
          the play text and the change in field position agree), k play type, s 1 if it scored,
-         f "PEN" for a play wiped out by a penalty or "" for a kick (no gain to show)}]
+         f "PEN" for a play wiped out by a penalty, "INT"/"FUM" for a turnover, "" for a kick,
+         i the NFL's play id, v 1/0 when nflverse agrees/disagrees on the yards}];
+         nv 1 once the drive was checked against nflverse (final games, a day or so after)
 
 Live scores and plays come from ESPN while a game is on; TheSportsDB rarely has
 in-game scores on its free feed, so a live score carries v=0 until it agrees.
@@ -351,7 +353,7 @@ def _drive_row(d: dict, offense: str, home: str) -> dict:
             "r": d.get("displayResult") or "", "sc": 1 if d.get("isScore") else 0}
 
 
-def _drive_plays(d: dict) -> list[dict]:
+def _drive_plays(d: dict, event_id: str = "") -> list[dict]:
     out = []
     for p in d.get("plays") or []:
         kind = ((p.get("type") or {}).get("text") or "")
@@ -368,13 +370,20 @@ def _drive_plays(d: dict) -> list[dict]:
         # Kicks have no gain to show; a penalty that wiped out the play shows as a penalty.
         if "no play" in text.lower() or "nullified" in text.lower():
             row["g"], row["f"] = None, "PEN"
+        elif "interception" in low:
+            row["g"], row["f"] = None, "INT"     # a turnover: the yards in its text are the return
+        elif "opp" in low and "fumble" in low:
+            row["g"], row["f"] = None, "FUM"
         elif any(w in low for w in _NO_GAIN_KINDS) and "kneel" not in low:
             row["g"], row["f"] = None, ""
+        pid = str(p.get("id") or "")
+        if event_id and pid.startswith(str(event_id)) and len(pid) > len(str(event_id)):
+            row["i"] = pid[len(str(event_id)):]       # the NFL's own play id (GSIS), as nflverse has it
         out.append(row)
     return out
 
 
-def drive_detail(summary: dict, away: str, home: str, score: tuple[int, int], final: bool):
+def drive_detail(summary: dict, away: str, home: str, score: tuple[int, int], final: bool, event_id: str = ""):
     """Drive by drive for the back of a game card, plus one drive in full, play by play:
     the current drive while live, or the winning team's go-ahead-for-good drive once final.
 
@@ -410,7 +419,7 @@ def drive_detail(summary: dict, away: str, home: str, score: tuple[int, int], fi
         cur = drives.get("current")
         if cur and canonical_team(((cur.get("team") or {}).get("abbreviation"))) in other:
             offense = canonical_team(cur["team"]["abbreviation"])
-            full = dict(_drive_row(cur, offense, home), w="cur", pl=_drive_plays(cur))
+            full = dict(_drive_row(cur, offense, home), w="cur", pl=_drive_plays(cur, event_id))
     else:
         a_f, h_f = score
         winner = away if a_f > h_f else home if h_f > a_f else None
@@ -424,8 +433,33 @@ def drive_detail(summary: dict, away: str, home: str, score: tuple[int, int], fi
                     pick = (d, offense)
                 before = sc
             if pick and pick[1] == winner:
-                full = dict(_drive_row(pick[0], winner, home), w="win", pl=_drive_plays(pick[0]))
+                full = dict(_drive_row(pick[0], winner, home), w="win", pl=_drive_plays(pick[0], event_id))
     return rows, full
+
+
+
+def check_with_nflverse(dr: dict | None, nv_game: dict | None) -> dict | None:
+    """Second check on a final game's drive, play by play, against nflverse (the NFL's
+    own stats feed). A play's yards stay only when nflverse has the same number; a play
+    ESPN contradicted itself on is shown when nflverse matches the yards in ESPN's play
+    text. Marks dr["nv"] = 1 once checked; each play gets v = 1 (agrees) or 0 (doesn't)."""
+    if not dr or not nv_game:
+        return dr
+    for p in dr.get("pl") or []:
+        row = nv_game.get(p.get("i") or "")
+        if row is None or "f" in p:
+            continue
+        ny = row["yards"]
+        if p["g"] is not None:
+            p["v"] = 1 if ny == p["g"] else 0
+            if ny != p["g"]:
+                p["g"] = None
+        elif ny is not None and _text_yards(p["x"]) == ny and not row["penalty"]:
+            p["g"], p["v"] = ny, 1
+        else:
+            p["v"] = 0
+    dr["nv"] = 1
+    return dr
 
 
 def last_play_from_summary(summary: dict, final: bool) -> tuple[str, str]:
@@ -520,7 +554,11 @@ def build_week_doc(bot, season: int, week: int, stamp: str, existing: dict | Non
         rec["ls"] = quarter_scores(lv.get("ls"), rec["as"], rec["hs"]) if rec["st"] == "post" and rec["v"] else None
         if rec["st"] == "post":
             # Fetched once per final game, then kept from the page's current document.
-            if old.get("st") == "post" and "sp" in old and "dv" in old and old.get("as") == rec["as"] and old.get("hs") == rec["hs"]:
+            pbp = getattr(bot, "pbp", None)
+            nv_week = 22 if week == 23 else week          # nflverse numbers the Super Bowl week 22
+            old_dr = old.get("dr")
+            settled = not old_dr or old_dr.get("nv") or pbp is None or not pbp.game(season, nv_week, g.away, g.home)
+            if old.get("st") == "post" and "sp" in old and "dv" in old and settled and old.get("as") == rec["as"] and old.get("hs") == rec["hs"]:
                 rec["sp"], rec["pk"] = old.get("sp"), old.get("pk")
                 rec["dv"], rec["dr"] = old.get("dv"), old.get("dr")
                 rec["last"], rec["lk"] = old.get("last", ""), old.get("lk", "")
@@ -528,7 +566,9 @@ def build_week_doc(bot, season: int, week: int, stamp: str, existing: dict | Non
                 rec["last"], rec["lk"] = last_play_from_summary(summ(), True)
                 if rec["v"] and rec["as"] is not None:
                     rec["sp"], rec["pk"] = scoring_and_key_plays(summ(), g.away, g.home, (rec["as"], rec["hs"]))
-                    rec["dv"], rec["dr"] = drive_detail(summ(), g.away, g.home, (rec["as"], rec["hs"]), True)
+                    rec["dv"], rec["dr"] = drive_detail(summ(), g.away, g.home, (rec["as"], rec["hs"]), True, rec["id"])
+                    if pbp is not None:
+                        rec["dr"] = check_with_nflverse(rec["dr"], pbp.game(season, nv_week, g.away, g.home))
         elif rec["st"] == "in":
             if not rec["last"]:
                 rec["last"], rec["lk"] = last_play_from_summary(summ(), False)
@@ -537,7 +577,7 @@ def build_week_doc(bot, season: int, week: int, stamp: str, existing: dict | Non
             if rec["as"] is not None and rec["hs"] is not None:
                 _, pk = scoring_and_key_plays(summ(), g.away, g.home, (rec["as"], rec["hs"]))
                 rec["pk"] = pk if pk is not None else (old.get("pk") if old.get("st") == "in" else None)
-                dv, dr = drive_detail(summ(), g.away, g.home, (rec["as"], rec["hs"]), False)
+                dv, dr = drive_detail(summ(), g.away, g.home, (rec["as"], rec["hs"]), False, rec["id"])
                 if dv is None and old.get("st") == "in":
                     dv, dr = old.get("dv"), old.get("dr")
                 rec["dv"], rec["dr"] = dv, dr

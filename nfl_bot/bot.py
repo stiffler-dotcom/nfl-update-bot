@@ -51,6 +51,7 @@ class Bot:
                       "stats": (stats_src, stats_check_src)}
         self.week_src = week_src
         self.standings_src = None      # ESPN standings: playoff seeds and clinch marks
+        self.pbp = None                # nflverse play-by-play, the second check on play yards
 
     @classmethod
     def live(cls, cfg: Config) -> "Bot":
@@ -63,6 +64,9 @@ class Bot:
                   injury_src=espn, injury_check_src=sleeper,
                   stats_src=espn, stats_check_src=sleeper, week_src=[espn, sleeper])
         bot.standings_src = espn
+        # nflverse play-by-play (the NFL's own stats feed): second check on play yardage.
+        from .sources.nflverse import NflverseSource
+        bot.pbp = NflverseSource(cache_dir=cfg.data_dir)
         # The official club sites are the primary source: schedule and final scores for
         # every game, and the injury designations of the covered teams.
         official = OfficialSiteSource(set(OFFICIAL_SITES), bot.current_week)
