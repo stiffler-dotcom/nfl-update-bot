@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__claude-artifacts__db_query",
+      "mcp__claude-artifacts__db_write",
+      "mcp__claude-artifacts__db_write_files"
+    ]
+  }
+}
