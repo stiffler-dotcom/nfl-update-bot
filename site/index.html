@@ -128,7 +128,7 @@ main{padding-top:4px!important}
 .wk-pill{font-size:11px;font-weight:700;letter-spacing:.04em;padding:2px 7px;border-radius:4px;color:#fff;background:#1e7d3a}
 .wk-pill.off{background:var(--bg-neutral);color:var(--text-secondary);font-weight:600}
 .wk-slot{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--text-secondary);margin:20px 0 8px;padding-bottom:4px;border-bottom:0.5px solid var(--border-strong)}
-.wk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.wk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;align-items:start}
 .gm{border:0.5px solid var(--border-strong);border-radius:12px;padding:10px 12px 12px;background:var(--bg-neutral);min-width:0}
 .gm.live{border:1.5px solid #1e7d3a}
 .gm-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--text-secondary);min-height:20px}
@@ -163,6 +163,7 @@ main{padding-top:4px!important}
 .wp-q button{font-size:12px;padding:3px 0;width:44px;border-radius:999px;font-weight:600}
 .wp-q button[aria-pressed=true]{background:var(--text-primary);color:var(--bg);border-color:var(--text-primary)}
 .gm-potg .potg-m{display:block;margin-top:4px;font-size:12px;color:var(--text-secondary)}
+.gm-sp+.gm-sp{margin-top:6px}
 .gm-sp{margin-top:10px;border-top:1px solid var(--border);padding-top:8px;font-size:12.5px}
 .gm-sp summary{cursor:pointer;font-weight:600;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--text-secondary)}
 .gm-sp ol{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
@@ -172,10 +173,36 @@ main{padding-top:4px!important}
 .gm-sp .sp-x{grid-column:1/-1}
 .wp-note{font-size:11px;color:var(--text-muted);margin-top:3px;text-align:center}
 .gm-pre{font-size:13px;color:var(--text-secondary);text-align:center;margin-top:8px}
+.gm.can{cursor:pointer}
+.gm-flip{font-size:11px;font-weight:600;padding:2px 9px;border-radius:999px;white-space:nowrap}
+.gm-flip:focus-visible{outline:2px solid var(--text-primary);outline-offset:2px}
+.gm.out{transition:transform .13s ease-in;transform:perspective(900px) rotateY(88deg)}
+.gm.in{animation:gmIn .16s ease-out}
+@keyframes gmIn{from{transform:perspective(900px) rotateY(-88deg)}to{transform:none}}
+@media(prefers-reduced-motion:reduce){.gm.out{transition:none;transform:none}.gm.in{animation:none}}
+.gb-sc{display:flex;justify-content:center;gap:10px;align-items:baseline;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;margin-top:6px}
+.gb-sc .lo{color:var(--text-muted);font-weight:500}
+.gb-h{display:block;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--text-muted);margin:12px 0 2px}
+.gb-m{font-size:12px;color:var(--text-secondary);font-variant-numeric:tabular-nums}
+.gb-pl{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:7px;font-size:12.5px;line-height:1.4}
+.gb-pl li{display:grid;grid-template-columns:1fr auto;gap:1px 10px;padding-left:8px;border-left:3px solid var(--border-strong)}
+.gb-pl .dd{font-size:11px;color:var(--text-muted);font-variant-numeric:tabular-nums}
+.gb-pl .g{grid-row:1/3;grid-column:2;align-self:center;font-weight:700;font-variant-numeric:tabular-nums;font-size:13px;min-width:34px;text-align:right}
+.gb-pl .g.up{color:#1e7d3a}.gb-pl .g.dn{color:#b3261e}.gb-pl .g.nk{color:var(--text-muted);font-weight:500}
+@media(prefers-color-scheme:dark){.gb-pl .g.up{color:#6fd08c}.gb-pl .g.dn{color:#ff8a80}}
+.gb-pl li.now{background:var(--bg);border-radius:0 6px 6px 0;padding:4px 6px 4px 8px}
+.gb-pl li.sc .x{font-weight:600}
+.gb-dv{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px;font-variant-numeric:tabular-nums}
+.gb-dv td{padding:3px 4px;border-top:0.5px solid var(--border);vertical-align:top}
+.gb-dv td:first-child{padding-left:6px;white-space:nowrap;color:var(--text-secondary)}
+.gb-dv td.r{text-align:right;white-space:nowrap}
+.gb-dv tr.sc td.r{font-weight:700}
+.gb-dv tr.cur td{font-weight:600}
+.gb-note{font-size:11px;color:var(--text-muted);margin-top:8px}
 </style>
 <div class="wk-sum" id="wk-sum" aria-live="polite"><span>The schedule loads from the bot's verified data.</span></div>
 <div id="wk-games"></div>
-<p class="sm" style="margin:16px 0 0">Schedules and final scores are confirmed by ESPN and TheSportsDB before they are marked verified. Live scores and the latest play come from ESPN while a game is on, so they are marked "ESPN live" until a second source matches. Win chances come from this site's own model, the same one the Matchups tab uses, so a game shows the same pre-kickoff number on both pages. Once a game starts, the live number adds the score, the time left and who has the ball. The page refreshes on its own as the bot posts updates during games.</p>
+<p class="sm" style="margin:16px 0 0">Schedules and final scores are confirmed by ESPN and TheSportsDB before they are marked verified. Live scores and the latest play come from ESPN while a game is on, so they are marked "ESPN live" until a second source matches. Win chances come from this site's own model, the same one the Matchups tab uses, so a game shows the same pre-kickoff number on both pages. Once a game starts, the live number adds the score, the time left and who has the ball. Tap a game that has started to turn the card over: the current drive play by play while it's on, or the drive that put the winner ahead for good once it's final, then every drive of the game. Play-by-play comes from ESPN and is shown only once its scores add up to the verified score; a play's yards show only when ESPN's stat, the play text and the change in field position agree. The page refreshes on its own as the bot posts updates during games.</p>
 </div>
 <div id="v-match" style="display:none">
 <h2 class="sr-only">Tap any two of the 32 NFL team helmets, switching between the NFC and AFC divisions, to fill the away and home slots, then use the swap button to switch home field. Shows a win probability, the reason, projected yards with each player's last five games, a breakout report, and a defense report with sacks and yards allowed over the last five games.</h2>
@@ -1824,24 +1851,68 @@ function wkScoring(g){
  }).join('');
  return '<details class="gm-sp"><summary>Scoring plays ('+g.sp.length+') \u00b7 score shown '+esc(g.a)+'\u2013'+esc(g.h)+'</summary><ol>'+rows+'</ol></details>';
 }
-function wkCard(g){
- var on=g.st==='in',done=g.st==='post',started=on||done,tm=wkTime(g.k,g.kv);
- var st=on?(g.q||'Live'):done?(g.q||'Final'):g.st==='ppd'?'Postponed':tm.time;
- var kt=started&&tm.time!=='Time to be set'?' <span class="gm-kt">\u00b7 '+esc(tm.time)+' kickoff</span>':'';
- var src=started?(g.v?'\u2713 2 sources':'ESPN live'):(g.tv?esc(g.tv):'');
- var aLo=done&&g.as<g.hs,hLo=done&&g.hs<g.as;
- var lab=wkName(g.a)+' at '+wkName(g.h)+(started&&g.as!=null?', '+g.as+' to '+g.hs:'')+', '+st;
- var h='<article class="gm'+(on?' live':'')+'" aria-label="'+esc(lab)+'"><div class="gm-top"><span><span class="gm-st">'+esc(st)+'</span>'+kt+'</span><span class="gm-src">'+src+'</span></div>'+
-  '<div class="gm-row">'+wkTeam(g.a,started?g.as:null,aLo,on&&g.pos===g.a)+'<div class="gm-mid">'+(started?'':'at')+'</div>'+wkTeam(g.h,started?g.hs:null,hLo,on&&g.pos===g.h)+'</div>'+wkWin(g)+wkQBtns(g);
- if(on&&(g.pos||g.dd))h+='<div class="gm-sit">'+(g.pos?esc(wkName(g.pos))+' ball':'')+(g.pos&&g.dd?' \u00b7 ':'')+esc(g.dd||'')+(g.rz?' \u00b7 <span class="rz">Red zone</span>':'')+'</div>';
- var pg=started?wkPotg(g):null,pgH='',same=on&&pg&&g.last&&g.last===pg.k.x;
- if(pg){var k=pg.k,w=done?(g.hs>=g.as?g.h:g.a):(pg.h1>=pg.h0?g.h:g.a),fw=function(x){return wpFmt(w===g.h?x:100-x)};
-  pgH='<div class="gm-last gm-potg"><b>'+(done?'Play of the game':same?'Latest play \u00b7 biggest swing so far':'Biggest swing so far')+'</b>'+esc(k.x)+'<span class="potg-m">Q'+(k.p>4?'OT':k.p)+' '+esc(k.c)+' \u00b7 '+esc(wkName(w))+' chance to win '+fw(pg.h0)+' \u2192 '+fw(pg.h1)+'</span></div>'}
- if((done||same)&&pgH)h+=pgH;
- else if(started&&g.last)h+='<div class="gm-last"><b>'+(g.lk==='score'?'Last score':'Latest play')+'</b>'+esc(g.last)+'</div>';
- else if(on)h+='<div class="gm-last"><b>Latest play</b><span class="sm">Waiting for the first play description.</span></div>';
- if(on&&!same)h+=pgH;
+// Each started game's card has two faces. Front: the score at a glance. Back (tap or the
+// Drive button): the current drive play by play while live, or the winning drive once final,
+// then every drive of the game. FLIP holds the cards turned over (game id -> 1).
+var FLIP={},FLIPIN=null;
+function wkFace(g){return (g.st==='in'||g.st==='post')&&FLIP[g.id]?'b':'f'}
+function wkYds(n){return n==null?'':n===1||n===-1?n+' yd':n+' yds'}
+function wkPlays(dr,live){
+ var n=dr.pl.length;
+ return '<ol class="gb-pl">'+dr.pl.map(function(p,i){
+  var na=p.f!=null,gk=na||p.g==null?'nk':p.g>0?'up':p.g<0?'dn':'',gt=na?(p.f==='PEN'?'PEN':''):p.g==null?'—':p.g>0?'+'+p.g:String(p.g);
+  var cls=(live&&i===n-1?'now ':'')+(p.s?'sc':'');
+  return '<li class="'+cls+'"'+(p.s?' style="border-left-color:'+((T[tk(dr.t)]||{}).p||'var(--border-strong)')+'"':'')+'><span class="dd">'+(live&&i===n-1?'<b>Latest</b> · ':'')+'Q'+(p.p>4?'OT':p.p)+' '+esc(p.c)+(p.dd?' · '+esc(p.dd):'')+'</span>'+
+   '<span class="g '+gk+'"'+(p.g==null&&!na?' title="Yardage not shown: ESPN\'s numbers for this play don\'t agree with each other"':'')+'>'+gt+'</span><span class="x">'+esc(p.x)+'</span></li>';
+ }).join('')+'</ol>';
+}
+function wkDriveHead(dr,live){
+ var bits=[dr.n!=null?dr.n+(dr.n===1?' play':' plays'):'',dr.y!=null?wkYds(dr.y):'',dr.tm,'from '+dr.s];
+ return '<span class="gb-h">'+(live?'Current drive':'Go-ahead drive')+' · '+esc(wkName(dr.t))+'</span>'+
+  '<div class="gb-m">'+esc(bits.filter(Boolean).join(' · '))+(dr.r&&!live?' · <b>'+esc(dr.r)+'</b>':'')+(live?'':'<br>Q'+(dr.p>4?'OT':dr.p)+' '+esc(dr.c)+' · put '+esc(wkName(dr.t))+' ahead for good')+'</div>';
+}
+function wkDrives(g,on){
+ if(!g.dv||!g.dv.length)return '';
+ var rows=g.dv.map(function(d,i){
+  var cur=on&&i===g.dv.length-1&&g.dr&&g.dr.w==='cur',c=(T[tk(d.t)]||{}).p||'var(--border-strong)';
+  return '<tr class="'+(d.sc?'sc':'')+(cur?' cur':'')+'"><td style="box-shadow:inset 3px 0 0 '+c+'">Q'+(d.p>4?'OT':d.p)+' '+esc(d.c)+'</td><td>'+esc(d.t)+' · '+esc(d.s)+'</td><td>'+
+   esc([d.n!=null?d.n+' pl':'',d.y!=null?wkYds(d.y):'',d.tm].filter(Boolean).join(' · '))+'</td><td class="r">'+esc(cur?'On field':d.r)+'</td></tr>';
+ }).join('');
+ return '<details class="gm-sp"><summary>Drive by drive ('+g.dv.length+')</summary><table class="gb-dv"><caption class="sr-only">Every drive: start, team and spot, plays, yards, time, result</caption>'+rows+'</table></details>';
+}
+function wkTop(g,st,kt,src,face){
+ return '<div class="gm-top"><span><span class="gm-st">'+esc(st)+'</span>'+kt+'</span><span style="display:flex;gap:8px;align-items:center"><span class="gm-src">'+src+'</span>'+
+  ((g.st==='in'||g.st==='post')?'<button type="button" class="gm-flip" data-flip="'+esc(g.id)+'" aria-pressed="'+(face==='b')+'">'+(face==='b'?'‹ Score':'Drives ›')+'</button>':'')+'</span></div>';
+}
+function wkPotgH(g){
+ var on=g.st==='in',done=g.st==='post',pg=wkPotg(g);if(!pg)return '';
+ var k=pg.k,w=done?(g.hs>=g.as?g.h:g.a):(pg.h1>=pg.h0?g.h:g.a),fw=function(x){return wpFmt(w===g.h?x:100-x)};
+ return '<div class="gm-last gm-potg"><b>'+(done?'Play of the game':'Biggest swing so far')+'</b>'+esc(k.x)+'<span class="potg-m">Q'+(k.p>4?'OT':k.p)+' '+esc(k.c)+' · '+esc(wkName(w))+' chance to win '+fw(pg.h0)+' → '+fw(pg.h1)+'</span></div>';
+}
+function wkBack(g,on,done){
+ var aLo=done&&g.as<g.hs,hLo=done&&g.hs<g.as,h='';
+ h+='<div class="gb-sc"><span class="'+(aLo?'lo':'')+'">'+esc(g.a)+' '+g.as+'</span><span style="color:var(--text-muted)">–</span><span class="'+(hLo?'lo':'')+'">'+g.hs+' '+esc(g.h)+'</span></div>';
+ if(on&&(g.pos||g.dd))h+='<div class="gm-sit">'+(g.pos?esc(wkName(g.pos))+' ball':'')+(g.pos&&g.dd?' · ':'')+esc(g.dd||'')+(g.rz?' · <span class="rz">Red zone</span>':'')+'</div>';
+ if(g.dr&&g.dr.pl&&g.dr.pl.length)h+=wkDriveHead(g.dr,on)+wkPlays(g.dr,on);
+ else if(on&&g.last)h+='<span class="gb-h">Latest play</span><div style="font-size:13px">'+esc(g.last)+'</div>';
+ h+=wkPotgH(g);
+ h+=wkDrives(g,on);
  if(done)h+=wkScoring(g);
+ if(!g.dv&&!(g.dr&&g.dr.pl))h+='<p class="gb-note">Drive details appear after the bot’s next update, once ESPN’s play-by-play matches the '+(done?'verified final':'current')+' score.</p>';
+ else h+='<p class="gb-note">Play-by-play from ESPN'+(on?', as of the update '+esc(wkAgo(WK.doc.updatedAt))+' (it refreshes about hourly on game days)':'')+'. A yardage number shows only when ESPN’s stat, the play text and the change in field position all agree; otherwise you see —.</p>';
+ return h;
+}
+function wkCard(g){
+ var on=g.st==='in',done=g.st==='post',started=on||done,tm=wkTime(g.k,g.kv),face=wkFace(g);
+ var st=on?(g.q||'Live'):done?(g.q||'Final'):g.st==='ppd'?'Postponed':tm.time;
+ var kt=started&&tm.time!=='Time to be set'?' <span class="gm-kt">· '+esc(tm.time)+' kickoff</span>':'';
+ var src=started?(g.v?'✓ 2 sources':'ESPN live'):(g.tv?esc(g.tv):'');
+ var aLo=done&&g.as<g.hs,hLo=done&&g.hs<g.as;
+ var lab=wkName(g.a)+' at '+wkName(g.h)+(started&&g.as!=null?', '+g.as+' to '+g.hs:'')+', '+st+(face==='b'?', drive details':'');
+ var h='<article class="gm'+(on?' live':'')+(started?' can':'')+(FLIPIN===g.id?' in':'')+'" data-card="'+esc(g.id)+'" aria-label="'+esc(lab)+'">'+wkTop(g,st,kt,src,face);
+ if(face==='b')return h+wkBack(g,on,done)+'</article>';
+ h+='<div class="gm-row">'+wkTeam(g.a,started?g.as:null,aLo,on&&g.pos===g.a)+'<div class="gm-mid">'+(started?'':'at')+'</div>'+wkTeam(g.h,started?g.hs:null,hLo,on&&g.pos===g.h)+'</div>'+wkWin(g)+wkQBtns(g);
+ if(on&&(g.pos||g.dd))h+='<div class="gm-sit">'+(g.pos?esc(wkName(g.pos))+' ball':'')+(g.pos&&g.dd?' · ':'')+esc(g.dd||'')+(g.rz?' · <span class="rz">Red zone</span>':'')+'</div>';
  if(!started&&g.st!=='ppd')h+='<div class="gm-pre">Kicks off '+esc(tm.time==='Time to be set'?tm.day+', time to be set':tm.time)+(g.tv?' on '+esc(g.tv):'')+'</div>';
  return h+'</article>';
 }
@@ -1861,8 +1932,24 @@ function renderWeek(){
  days.forEach(function(k){html+='<h2 class="wk-slot">'+esc(k)+'</h2><div class="wk-grid">'+by[k].map(wkCard).join('')+'</div>'});
  box.innerHTML=html;
 }
-$('wk-games').addEventListener('click',function(e){var b=e.target.closest('[data-q]');if(!b)return;var id=b.dataset.g,n=+b.dataset.q;
- if(WQ[id]===n)delete WQ[id];else WQ[id]=n;renderWeek();var f=document.querySelector('#wk-games [data-g="'+id+'"][data-q="'+n+'"]');if(f)f.focus()});
+function wkTurn(id,fromBtn){
+ var card=document.querySelector('#wk-games [data-card="'+id+'"]');
+ var done=function(){if(FLIP[id])delete FLIP[id];else FLIP[id]=1;FLIPIN=id;renderWeek();FLIPIN=null;
+  if(fromBtn){var b=document.querySelector('#wk-games [data-flip="'+id+'"]');if(b)b.focus()}};
+ if(!card||matchMedia('(prefers-reduced-motion: reduce)').matches){done();return}
+ card.classList.add('out');setTimeout(done,130);
+}
+$('wk-games').addEventListener('click',function(e){
+ var b=e.target.closest('[data-q]');
+ if(b){var id=b.dataset.g,n=+b.dataset.q;
+  if(WQ[id]===n)delete WQ[id];else WQ[id]=n;renderWeek();var f=document.querySelector('#wk-games [data-g="'+id+'"][data-q="'+n+'"]');if(f)f.focus();return}
+ var fb=e.target.closest('[data-flip]');if(fb){wkTurn(fb.dataset.flip,true);return}
+ // A tap anywhere else on a started game's card turns it over, except on links, buttons,
+ // the scoring list's toggle, or while selecting text.
+ if(e.target.closest('a,button,summary,details[open] ol,input,select'))return;
+ if(String(window.getSelection&&getSelection()||''))return;
+ var c=e.target.closest('.gm.can');if(c)wkTurn(c.dataset.card,false);
+});
 setInterval(function(){var e=$('wk-ago');if(e&&WK.doc)e.textContent='Updated '+wkAgo(WK.doc.updatedAt)},30000);
 
 /* ---------- connect ---------- */
@@ -1905,7 +1992,7 @@ function route(){
  $('v-po').style.display=v==='p'?'block':'none';
  [['nv-w','w'],['nv-m','m'],['nv-f','f'],['nv-r','r'],['nv-p','p']].forEach(function(b){var e=$(b[0]);e.style.borderColor=v===b[1]?'var(--text-primary)':'';e.style.fontWeight=v===b[1]?'600':'400'});
  document.title=v==='f'?'Fantasy | NFL Matchup Lab':v==='r'?'Rankings | NFL Matchup Lab':v==='p'?'Playoffs | NFL Matchup Lab':v==='m'?'NFL Matchup Lab':'This Week | NFL Matchup Lab';
- var PG={w:['This Week','Every game this week, with each team\'s chance to win, live scores and the latest play once a game kicks off.'],m:['NFL Matchup Lab','Win probability, projected yards and breakout picks for any two teams, built from each team\'s last five games.'],
+ var PG={w:['This Week','Every game this week at a glance, with each team\'s chance to win and live scores. Tap a game to turn it over for its drives, play by play.'],m:['NFL Matchup Lab','Win probability, projected yards and breakout picks for any two teams, built from each team\'s last five games.'],
   f:['Fantasy Trade Lab','Mock trades for your ESPN league, see if they\'re fair, and find better deals, all from stats two sources verified.'],
   r:['Power Rankings','Weekly team and player rankings for all 32 teams, NFC and AFC, built only from results two sources confirmed.'],
   p:['Playoff Bracket','The real bracket fills in as teams clinch, then fill out your own and see how your picks stack up.']};

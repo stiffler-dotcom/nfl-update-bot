@@ -16,6 +16,14 @@ Writes one document, site/week:
   lk     "play" or "score": what `last` describes
   rem    seconds left in regulation while live (0 in overtime), for the page's live win chance
   rec    {team: "W-L(-T)"} from verified final games, shown on the helmets
+  dv     drive by drive (once started): [{t team, p/c start quarter and clock, s start spot,
+         n plays, y net yards (None unless they match the start and end spots), tm time,
+         r result, sc 1 if it scored}]
+  dr     one drive in full for the back of the card: the current drive while live (w "cur"),
+         or the winner's go-ahead-for-good drive once final (w "win"); same fields as dv plus
+         pl [{p, c, dd down and distance, x play text, g yards (None unless ESPN's stat field,
+         the play text and the change in field position agree), k play type, s 1 if it scored,
+         f "PEN" for a play wiped out by a penalty or "" for a kick (no gain to show)}]
 
 Live scores and plays come from ESPN while a game is on; TheSportsDB rarely has
 in-game scores on its free feed, so a live score carries v=0 until it agrees.
@@ -271,6 +279,155 @@ def scoring_and_key_plays(summary: dict, away: str, home: str, final_score: tupl
     return sp, pk
 
 
+_YDS = re.compile(r"for (-?\d+) yards?|for no gain|(-?\d+) yards? (?:pass|run)\b", re.I)
+
+
+def _text_yards(text: str):
+    m = _YDS.search(text or "")
+    if not m:
+        return None
+    if "no gain" in m.group(0).lower():
+        return 0
+    return int(m.group(1) or m.group(2))
+
+
+def play_yards(p: dict, home_id: str | None = None):
+    """Yards gained on a play, shown only when ESPN's own numbers agree with each other:
+    the stat field, the yardage in the play text, and (when the same team keeps the ball
+    and there's no penalty) the change in field position. Else None: shown without a number."""
+    y = _int(p.get("statYardage"))
+    text = p.get("text") or ""
+    if y is None:
+        return None
+    ty = _text_yards(text)
+    kind = ((p.get("type") or {}).get("text") or "").lower()
+    if ty is None:
+        # No number in the text: only an incomplete pass or a spike is a known 0.
+        return 0 if y == 0 and ("incomplet" in kind or "incomplete" in text.lower()) and "sack" not in text.lower() else None
+    if ty != y:
+        return None
+    st, en = p.get("start") or {}, p.get("end") or {}
+    same = str((st.get("team") or {}).get("id")) == str((en.get("team") or {}).get("id"))
+    y0, y1 = _int(st.get("yardsToEndzone")), _int(en.get("yardsToEndzone"))
+    if same and y0 is not None and y1 is not None and "penalty" not in text.lower() and not p.get("scoringPlay"):
+        if y0 - y1 != y:
+            return None
+    return y
+
+
+def _drive_yards(d: dict, offense: str, home: str):
+    """The drive's net yards, kept only when they match its start spot and where it ended:
+    ESPN's drive end spot, or (since that is often the start of the last play) the spot
+    after its last real play."""
+    y = _int(d.get("yards"))
+    s = _int((d.get("start") or {}).get("yardLine"))
+    if y is None or s is None:
+        return None
+    ends = [_int((d.get("end") or {}).get("yardLine"))]
+    real = [p for p in d.get("plays") or [] if not any(w in ((p.get("type") or {}).get("text") or "").lower() for w in _ADMIN)]
+    if real:
+        ends.append(_int((real[-1].get("end") or {}).get("yardLine")))
+    return y if any(e is not None and (e - s if offense == home else s - e) == y for e in ends) else None
+
+
+_NOISE = re.compile(r"\s*\*\*\s*Injury Update:.*$|[A-Z][\w.'-]+ reported in as eligible\.\s*", re.I)
+
+
+def _clean_play(text: str) -> str:
+    """Play text without formation tags, eligible-receiver notices or injury updates."""
+    return _PREFIX.sub("", _NOISE.sub(" ", text or "")).strip()
+
+
+_NO_GAIN_KINDS = ("kickoff", "field goal", "extra point", "punt", "two-point", "kneel", "spike")
+
+
+def _drive_row(d: dict, offense: str, home: str) -> dict:
+    st = d.get("start") or {}
+    secs = _secs(st.get("clock"))
+    return {"t": offense, "p": _int((st.get("period") or {}).get("number")),
+            "c": _short_clock(secs) if secs is not None else "", "s": st.get("text") or "",
+            "n": _int(d.get("offensivePlays")), "y": _drive_yards(d, offense, home),
+            "tm": ((d.get("timeElapsed") or {}).get("displayValue")) or "",
+            "r": d.get("displayResult") or "", "sc": 1 if d.get("isScore") else 0}
+
+
+def _drive_plays(d: dict) -> list[dict]:
+    out = []
+    for p in d.get("plays") or []:
+        kind = ((p.get("type") or {}).get("text") or "")
+        if any(w in kind.lower() for w in _ADMIN) or not (p.get("text") or "").strip():
+            continue
+        secs = _secs(p.get("clock"))
+        st = p.get("start") or {}
+        low, text = kind.lower(), p.get("text") or ""
+        row = {"p": _int((p.get("period") or {}).get("number")),
+               "c": _short_clock(secs) if secs is not None else "",
+               "dd": st.get("downDistanceText") or "" if _int(st.get("down")) else "",
+               "x": _tidy(_clean_play(text), 280),
+               "g": play_yards(p), "k": kind, "s": 1 if p.get("scoringPlay") else 0}
+        # Kicks have no gain to show; a penalty that wiped out the play shows as a penalty.
+        if "no play" in text.lower() or "nullified" in text.lower():
+            row["g"], row["f"] = None, "PEN"
+        elif any(w in low for w in _NO_GAIN_KINDS) and "kneel" not in low:
+            row["g"], row["f"] = None, ""
+        out.append(row)
+    return out
+
+
+def drive_detail(summary: dict, away: str, home: str, score: tuple[int, int], final: bool):
+    """Drive by drive for the back of a game card, plus one drive in full, play by play:
+    the current drive while live, or the winning team's go-ahead-for-good drive once final.
+
+    Returned only when the drives' running score ends at the given score (the verified
+    final, or the current score while live); else (None, None)."""
+    other = {away: home, home: away}
+    drives = summary.get("drives") or {}
+    seen, rows, raw = set(), [], []
+    for d in (drives.get("previous") or []) + ([drives["current"]] if drives.get("current") else []):
+        did = d.get("id")
+        if did is not None:
+            if did in seen:
+                continue
+            seen.add(did)
+        offense = canonical_team(((d.get("team") or {}).get("abbreviation")))
+        if offense not in other:
+            continue
+        sc = None
+        for p in reversed(d.get("plays") or []):
+            a, h = _int(p.get("awayScore")), _int(p.get("homeScore"))
+            if a is not None and h is not None:
+                sc = (a, h)
+                break
+        raw.append((d, offense, sc))
+        rows.append(_drive_row(d, offense, home))
+    if not raw:
+        return None, None
+    last = next((sc for _, _, sc in reversed(raw) if sc is not None), None)
+    if last != tuple(score):
+        return None, None
+    full = None
+    if not final:
+        cur = drives.get("current")
+        if cur and canonical_team(((cur.get("team") or {}).get("abbreviation"))) in other:
+            offense = canonical_team(cur["team"]["abbreviation"])
+            full = dict(_drive_row(cur, offense, home), w="cur", pl=_drive_plays(cur))
+    else:
+        a_f, h_f = score
+        winner = away if a_f > h_f else home if h_f > a_f else None
+        if winner:
+            lead = lambda s: (s[0] - s[1]) if winner == away else (s[1] - s[0])
+            before, pick = (0, 0), None
+            for d, offense, sc in raw:
+                if sc is None:
+                    continue
+                if sc != before and lead(sc) > 0 and lead(before) <= 0:
+                    pick = (d, offense)
+                before = sc
+            if pick and pick[1] == winner:
+                full = dict(_drive_row(pick[0], winner, home), w="win", pl=_drive_plays(pick[0]))
+    return rows, full
+
+
 def last_play_from_summary(summary: dict, final: bool) -> tuple[str, str]:
     """Latest play (live) or last scoring play (final) from ESPN's game summary."""
     if final:
@@ -363,13 +520,15 @@ def build_week_doc(bot, season: int, week: int, stamp: str, existing: dict | Non
         rec["ls"] = quarter_scores(lv.get("ls"), rec["as"], rec["hs"]) if rec["st"] == "post" and rec["v"] else None
         if rec["st"] == "post":
             # Fetched once per final game, then kept from the page's current document.
-            if old.get("st") == "post" and "sp" in old and old.get("as") == rec["as"] and old.get("hs") == rec["hs"]:
+            if old.get("st") == "post" and "sp" in old and "dv" in old and old.get("as") == rec["as"] and old.get("hs") == rec["hs"]:
                 rec["sp"], rec["pk"] = old.get("sp"), old.get("pk")
+                rec["dv"], rec["dr"] = old.get("dv"), old.get("dr")
                 rec["last"], rec["lk"] = old.get("last", ""), old.get("lk", "")
             else:
                 rec["last"], rec["lk"] = last_play_from_summary(summ(), True)
                 if rec["v"] and rec["as"] is not None:
                     rec["sp"], rec["pk"] = scoring_and_key_plays(summ(), g.away, g.home, (rec["as"], rec["hs"]))
+                    rec["dv"], rec["dr"] = drive_detail(summ(), g.away, g.home, (rec["as"], rec["hs"]), True)
         elif rec["st"] == "in":
             if not rec["last"]:
                 rec["last"], rec["lk"] = last_play_from_summary(summ(), False)
@@ -378,6 +537,10 @@ def build_week_doc(bot, season: int, week: int, stamp: str, existing: dict | Non
             if rec["as"] is not None and rec["hs"] is not None:
                 _, pk = scoring_and_key_plays(summ(), g.away, g.home, (rec["as"], rec["hs"]))
                 rec["pk"] = pk if pk is not None else (old.get("pk") if old.get("st") == "in" else None)
+                dv, dr = drive_detail(summ(), g.away, g.home, (rec["as"], rec["hs"]), False)
+                if dv is None and old.get("st") == "in":
+                    dv, dr = old.get("dv"), old.get("dr")
+                rec["dv"], rec["dr"] = dv, dr
         games.append(rec)
     games.sort(key=lambda r: (r["k"], r["a"]))
     teams = {t for g in games for t in (g["a"], g["h"])}

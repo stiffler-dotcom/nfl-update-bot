@@ -16,7 +16,7 @@ thing**.
 | Rank | Sources |
 |---|---|
 | Primary | the official club sites (all 32 teams' own websites) |
-| Secondary | ESPN (its game data carries the DraftKings betting lines) |
+| Secondary | ESPN (its game data carries the DraftKings betting lines). DraftKings' own feed refuses automated cloud requests, so it isn't read directly. |
 | Tertiary | TheSportsDB, Sleeper |
 
 Sources are asked in that order, and when several agree the highest-ranked one's
@@ -166,9 +166,28 @@ and `weeks/w<N>` up to date, but the page no longer reads them.
 
 The site opens on This Week: every game of the current week grouped by
 day and listed in kickoff order, each shown with the two teams' helmets and names. Once a game starts,
-the score appears under each helmet, with the clock, who has the ball, down and
-distance, and a one-line description of the latest play; final games show the
-last scoring play. Live games are outlined in green.
+the score appears under each helmet, with the clock, who has the ball and the
+down and distance. Live games are outlined in green. The front stays simple: the
+score, the win-chance bar and the situation.
+
+**Flip for drives.** Tapping a started game (or its "Drives" button) turns the
+card over. The back shows:
+
+- while live, the **current drive** play by play: down and distance, the play,
+  and the yards gained, with the latest play marked;
+- once final, the **go-ahead drive**: the winner's drive that put them ahead for good;
+- the biggest swing so far (live) or the play of the game (final);
+- **drive by drive** (collapsed): start time and spot, plays, net yards, time, result;
+- the scoring plays (finals, collapsed).
+
+Play-by-play is ESPN's (`dv`, `dr` in `site/week`) and is used only when its
+running score ends at the verified final (or the current live score). A play's
+yards are shown only when ESPN's three numbers agree: the stat field, the
+yardage in the play text, and the change in field position (when the same team
+keeps the ball and there's no penalty); otherwise the page shows a dash. Kicks
+show no number and plays wiped out by a penalty show "PEN". A drive's net yards
+are checked against its start and end spots the same way. Live drive detail is
+as fresh as the last sync (about hourly on game days).
 
 Each game also shows each team's chance to win as a bar in team colors, from
 the site's own model: the same formula the Matchups tab uses (team ratings from

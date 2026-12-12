@@ -604,6 +604,61 @@ class ScoringPlays(unittest.TestCase):
                          "K.Cousins pass deep left intended for T.Hockenson INTERCEPTED by C.Woodson at NE 26.")
 
 
+class Drives(unittest.TestCase):
+    """The back of a game card: drive by drive, and one drive play by play."""
+
+    @staticmethod
+    def play(text, y, a=0, h=0, kind="Rush", y0=75, y1=None, team="1", **kw):
+        return dict({"text": text, "statYardage": y, "type": {"text": kind}, "period": {"number": 1},
+                     "clock": {"displayValue": "10:00"}, "awayScore": a, "homeScore": h,
+                     "start": {"down": 1, "distance": 10, "yardsToEndzone": y0, "downDistanceText": "1st & 10 at MIN 25", "team": {"id": team}},
+                     "end": {"yardsToEndzone": y0 - y if y1 is None else y1, "team": {"id": team}}}, **kw)
+
+    def test_yards_shown_only_when_espn_agrees_with_itself(self):
+        from nfl_bot.live import play_yards
+        self.assertEqual(play_yards(self.play("J.Mason up the middle to MIN 30 for 5 yards (K.Byard).", 5)), 5)
+        self.assertEqual(play_yards(self.play("K.Cousins pass incomplete short left.", 0, kind="Pass Incompletion")), 0)
+        # ESPN filed a sack-fumble as an incomplete pass for 0; the text says -5.
+        self.assertIsNone(play_yards(self.play("T.DeVito sacked at NE -2 for -5 yards. FUMBLES", 0, kind="Pass Incompletion")))
+        # Stat and text agree but the ball didn't move that far.
+        self.assertIsNone(play_yards(self.play("J.Mason up the middle for 5 yards.", 5, y1=72)))
+
+    def summary(self):
+        team = lambda ab, i: {"abbreviation": ab, "id": i}
+        P = self.play
+        return {"drives": {"previous": [
+            {"id": "d1", "team": team("NE", "2"), "yards": 0, "start": {"yardLine": 25, "text": "NE 25", "period": {"number": 1}, "clock": {"displayValue": "15:00"}},
+             "end": {"yardLine": 25}, "offensivePlays": 1, "displayResult": "Field Goal", "isScore": True, "timeElapsed": {"displayValue": "0:40"},
+             "plays": [P("A.Borregales 47 yard field goal is GOOD.", 0, 0, 3, kind="Field Goal Good", team="2")]},
+            {"id": "d2", "team": team("MIN", "1"), "yards": 75, "start": {"yardLine": 75, "text": "MIN 25", "period": {"number": 1}, "clock": {"displayValue": "9:00"}},
+             "end": {"yardLine": 0}, "offensivePlays": 2, "displayResult": "Touchdown", "isScore": True, "timeElapsed": {"displayValue": "3:00"},
+             "plays": [P("(Shotgun) C.Lomu reported in as eligible.  K.Cousins pass short right to J.Jefferson for 70 yards (C.Elliss).", 70, 0, 3, kind="Pass Reception"),
+                       P("Timeout #1 by NE.", 0, 0, 3, kind="Timeout"),
+                       P("J.Mason up the middle for 5 yards, TOUCHDOWN.", 5, 7, 3, kind="Rushing Touchdown", y0=5, scoringPlay=True)]},
+        ]}}
+
+    def test_final_go_ahead_drive(self):
+        from nfl_bot.live import drive_detail
+        dv, dr = drive_detail(self.summary(), "MIN", "NE", (7, 3), True)
+        self.assertEqual([(r["t"], r["s"], r["y"], r["r"], r["sc"]) for r in dv],
+                         [("NE", "NE 25", 0, "Field Goal", 1), ("MIN", "MIN 25", 75, "Touchdown", 1)])
+        self.assertEqual((dr["t"], dr["w"]), ("MIN", "win"))
+        self.assertEqual([(p["x"], p["g"]) for p in dr["pl"]],
+                         [("K.Cousins pass short right to J.Jefferson for 70 yards (C.Elliss).", 70),
+                          ("J.Mason up the middle for 5 yards, TOUCHDOWN.", 5)])          # no timeout row
+        self.assertEqual(drive_detail(self.summary(), "MIN", "NE", (14, 3), True), (None, None))   # doesn't reach the final
+
+    def test_live_current_drive_and_kick_rows(self):
+        from nfl_bot.live import drive_detail
+        sm = self.summary()
+        sm["drives"]["current"] = sm["drives"]["previous"][1]
+        dv, dr = drive_detail(sm, "MIN", "NE", (7, 3), False)
+        self.assertEqual((len(dv), dr["w"], dr["t"]), (2, "cur", "MIN"))
+        dv, dr = drive_detail(self.summary(), "MIN", "NE", (7, 3), True)
+        fg = drive_detail({"drives": {"previous": self.summary()["drives"]["previous"][:1]}}, "MIN", "NE", (0, 3), True)[1]
+        self.assertEqual(fg["pl"][0]["f"], "")          # a kick: no yards to show
+
+
 class SourceRanking(unittest.TestCase):
     CARD = ('<div class="d3-l-col__col-12" id="{a}-at-{h}-2026-reg-{w}"><div class="nfl-o-matchup-cards '
             'nfl-o-matchup-cards--{state}" data-gametime="{t}"><div class="nfl-o-matchup-cards__header">'
