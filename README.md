@@ -211,6 +211,9 @@ pre-game spread still to play, with the curve tightening as time runs out; the
 ball is worth 1 point (3 in the red zone). The bot sends the seconds left
 (`rem`) with each live game. Started and final games show the live (or final)
 number, with the pre-kickoff split for both teams under the bar and marked on it.
+A **Kickoff** button under the bar (next to Q2/Q3/Q4 on finals) switches that
+card to the pre-kickoff chances on the bar itself; while the game is live the
+current number shows underneath. Tapping it again goes back.
 
 Kickoff times and final scores follow the two-source rule. Live scores and play
 text come from ESPN while a game is on (TheSportsDB's free feed has no in-game

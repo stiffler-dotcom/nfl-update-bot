@@ -161,6 +161,7 @@ main{padding-top:4px!important}
 .wp-mk{position:absolute;top:-1px;bottom:-1px;width:2px;margin-left:-1px;background:var(--text-primary);border-radius:1px}
 .wp-q{display:flex;gap:6px;justify-content:center;margin-top:8px}
 .wp-q button{font-size:12px;padding:3px 0;width:44px;border-radius:999px;font-weight:600}
+.wp-q button.wp-ko{width:auto;padding:3px 12px}
 .wp-q button[aria-pressed=true]{background:var(--text-primary);color:var(--bg);border-color:var(--text-primary)}
 .gm-potg .potg-m{display:block;margin-top:4px;font-size:12px;color:var(--text-secondary)}
 .gm-sp+.gm-sp{margin-top:6px}
@@ -202,7 +203,7 @@ main{padding-top:4px!important}
 </style>
 <div class="wk-sum" id="wk-sum" aria-live="polite"><span>The schedule loads from the bot's verified data.</span></div>
 <div id="wk-games"></div>
-<p class="sm" style="margin:16px 0 0">Schedules and final scores are confirmed by ESPN and TheSportsDB before they are marked verified. Live scores and the latest play come from ESPN while a game is on, so they are marked "ESPN live" until a second source matches. Win chances come from this site's own model, the same one the Matchups tab uses, so a game shows the same pre-kickoff number on both pages. Once a game starts, the live number adds the score, the time left and who has the ball. Tap a game that has started to turn the card over: the current drive play by play while it's on, or the drive that put the winner ahead for good once it's final, then every drive of the game. Play-by-play comes from ESPN and is shown only once its scores add up to the verified score; a play's yards show only when ESPN's stat, the play text and the change in field position agree. The page refreshes on its own as the bot posts updates during games.</p>
+<p class="sm" style="margin:16px 0 0">Schedules and final scores are confirmed by ESPN and TheSportsDB before they are marked verified. Live scores and the latest play come from ESPN while a game is on, so they are marked "ESPN live" until a second source matches. Win chances come from this site's own model, the same one the Matchups tab uses, so a game shows the same pre-kickoff number on both pages. Once a game starts, the live number adds the score, the time left and who has the ball; tap Kickoff on the card to see the chances from before kickoff (tap it again to go back). Tap a game that has started to turn the card over: the current drive play by play while it's on, or the drive that put the winner ahead for good once it's final, then every drive of the game. Play-by-play comes from ESPN and is shown only once its scores add up to the verified score; a play's yards show only when ESPN's stat, the play text and the change in field position agree. The page refreshes on its own as the bot posts updates during games.</p>
 </div>
 <div id="v-match" style="display:none">
 <h2 class="sr-only">Tap any two of the 32 NFL team helmets, switching between the NFC and AFC divisions, to fill the away and home slots, then use the swap button to switch home field. Shows a win probability, the reason, projected yards with each player's last five games, a breakout report, and a defense report with sacks and yards allowed over the last five games.</h2>
@@ -1800,6 +1801,7 @@ function wkWin(g){
  var on=g.st==='in',done=g.st==='post',ka=tk(g.a),kh=tk(g.h);
  if(!T[ka]||!T[kh])return '';
  var M=winModel(ka,kh),pre=M.pH,now=null,q=done&&g.ls&&WQ[g.id]?WQ[g.id]:0;
+ if((on||done)&&WQ[g.id]===0&&pre!=null)return wkWinPre(g,M);
  if(q)return wkWinQ(g,M,q);
  if(done&&g.as!=null)now=g.hs>g.as?100:g.hs<g.as?0:50;
  else if(on&&g.as!=null&&g.rem!=null)now=winLive(M,g.hs-g.as,g.rem,g.pos===g.h?1:g.pos===g.a?-1:0,g.rz);
@@ -1815,10 +1817,22 @@ function wkWin(g){
   (mk?'<div class="wp-note">Kickoff: '+esc(g.a)+' '+P0[0]+' \u00b7 '+esc(g.h)+' '+P0[1]+' (line on the bar)</div>':'')+'</div>';
 }
 function wkQBtns(g){
- if(g.st!=='post'||!g.ls)return '';
- var h='<div class="wp-q" role="group" aria-label="Win chance at the start of each quarter">';
+ if(g.st!=='post'&&g.st!=='in')return '';
+ var ka=tk(g.a),kh=tk(g.h);if(!T[ka]||!T[kh])return '';
+ var h='<div class="wp-q" role="group" aria-label="Win chance before kickoff'+(g.st==='post'&&g.ls?' and at the start of each quarter':'')+'">';
+ h+='<button type="button" class="wp-ko" data-g="'+esc(g.id)+'" data-q="0" aria-pressed="'+(WQ[g.id]===0)+'" title="Win chance before kickoff">Kickoff</button>';
+ if(g.st!=='post'||!g.ls)return h+'</div>';
  for(var n=2;n<=4;n++)h+='<button type="button" data-g="'+esc(g.id)+'" data-q="'+n+'" aria-pressed="'+(WQ[g.id]===n)+'" title="Win chance at the start of Q'+n+'">Q'+n+'</button>';
  return h+'</div>';
+}
+// Kickoff view of a started game: the pre-game split on the bar; while live, the current number below.
+function wkWinPre(g,M){
+ var pre=M.pH,aw=100-pre,c=wpColors(g.a,g.h),P=wpPair(aw),on=g.st==='in';
+ var now=on&&g.as!=null&&g.rem!=null?winLive(M,g.hs-g.as,g.rem,g.pos===g.h?1:g.pos===g.a?-1:0,g.rz):null,N=now!=null?wpPair(100-now):null;
+ var lab='Chance to win before kickoff: '+wkName(g.a)+' '+P[0]+', '+wkName(g.h)+' '+P[1]+(N?'. Now '+wkName(g.a)+' '+N[0]+', '+wkName(g.h)+' '+N[1]:'');
+ return '<div class="wp" role="img" aria-label="'+esc(lab)+'"><div class="wp-lbl"><span>'+P[0]+'</span><span class="wp-k">Win chance \u00b7 Before kickoff</span><span>'+P[1]+'</span></div>'+
+  '<div class="wp-bar"><i style="width:'+aw+'%;background:'+c[0]+'"></i><i style="flex:1;background:'+c[1]+'"></i></div>'+
+  (N?'<div class="wp-note">Live now: '+esc(g.a)+' '+N[0]+' \u00b7 '+esc(g.h)+' '+N[1]+'</div>':'')+'</div>';
 }
 function wkWinQ(g,M,q){
  // Same layout as the final view: only the bar and its two numbers move; the kickoff split stays below.
