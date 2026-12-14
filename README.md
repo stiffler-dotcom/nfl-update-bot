@@ -215,6 +215,20 @@ A **Kickoff** button under the bar (next to Q2/Q3/Q4 on finals) switches that
 card to the pre-kickoff chances on the bar itself; while the game is live the
 current number shows underneath. Tapping it again goes back.
 
+**Playoff chances (back of the card).** Turning a started game over shows each
+team's chance to make the playoffs near the top of the back, as a bar in team
+colors. The bot plays out the rest of the regular season 2,000 times
+(`playoffs.odds`, stored as `odds` in `site/playoffs`): each remaining game's
+winner is drawn from the two teams' point differential per game (pulled toward
+average as if 3 average games had been played), 1.5 points of home field and a
+13-point spread, and each simulated season is seeded with the same tiebreakers
+as the playoff picture. Only verified final games count. The numbers are a
+model, not a verified fact, so "Clinched" (100) and "Eliminated" (0) appear only
+when the strict clinch math settles it; otherwise the page shows >99% or <1%.
+The random seed is fixed per season and week, so the numbers hold steady between
+hourly runs until a game finishes. Once the regular season is over the odds are
+dropped.
+
 Kickoff times and final scores follow the two-source rule. Live scores and play
 text come from ESPN while a game is on (TheSportsDB's free feed has no in-game
 data), so the page marks them "ESPN live" until a second source matches; a

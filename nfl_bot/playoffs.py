@@ -18,7 +18,10 @@ Card round the #1 seed plays the lowest seed left.
 """
 from __future__ import annotations
 
-from .models import FINAL, IN_PROGRESS
+import math
+import random
+
+from .models import FINAL, IN_PROGRESS, POSTPONED
 from .teams import DIVISIONS, conference
 
 REGULAR_WEEKS = 18
@@ -233,6 +236,62 @@ def clinch(R, conf):
     return out
 
 
+# ---------------------------------------------------------------------------- playoff odds
+SIMS = 2000
+HOME_EDGE = 1.5      # points
+SPREAD_SD = 13.0     # points: how far a final margin strays from the expected one
+
+
+def _rating(R, t):
+    """Points better than an average team, from point differential per game,
+    pulled toward zero early in the season (as if 3 average games were played)."""
+    return R.net(t) / (R.played(t) + 3)
+
+
+def odds(games, sims=SIMS, seed=0):
+    """Each team's chance (0-100, one decimal) of making the playoffs, by playing out the rest of
+    the regular season `sims` times. A game's winner is drawn from the two teams'
+    ratings plus home field; ties are not simulated. Seeds and tiebreakers are the
+    same as the playoff picture's. A fixed seed keeps the numbers steady between
+    updates when no game has finished."""
+    reg = [g for g in games if g["week"] <= REGULAR_WEEKS]
+    done = [g for g in reg if g["status"] == FINAL and g["home_score"] is not None and g["away_score"] is not None]
+    left = [g for g in reg if g not in done and g.get("status") != POSTPONED]
+    R = Records(done)
+    teams = list(R.r)
+    if not left:
+        made = {t for c in CONFS for t in seed_order(R, c)[:7]}
+        return {t: 100 if t in made else 0 for t in teams}
+    rate = {t: _rating(R, t) for t in teams}
+    chance = []
+    for g in left:
+        h, a = g["home"], g["away"]
+        if h not in rate or a not in rate:
+            continue
+        z = (rate[h] - rate[a] + (0 if g.get("neutral") else HOME_EDGE)) / SPREAD_SD
+        chance.append((g, 0.5 * (1 + math.erf(z / math.sqrt(2)))))
+    rng = random.Random(seed)
+    count = dict.fromkeys(teams, 0)
+    for _ in range(sims):
+        sim = list(done)
+        for g, p in chance:
+            w, l = (24, 17) if rng.random() < p else (17, 24)    # a typical one-score result
+            sim.append(dict(g, status=FINAL, home_score=w, away_score=l))
+        S = Records(sim)
+        for c in CONFS:
+            for t in seed_order(S, c)[:7]:
+                count[t] += 1
+    # The strict clinch math settles the ends: 100 only when clinched, 0 only when
+    # eliminated; otherwise the number stays strictly between (shown as >99% / <1%).
+    marks = {**clinch(R, "AFC"), **clinch(R, "NFC")}
+    out = {}
+    for t in teams:
+        m = marks.get(t, "")
+        out[t] = 100 if m in ("x", "y", "1") else 0 if m == "e" else \
+            min(99.9, max(0.1, round(100 * count[t] / sims, 1)))
+    return out
+
+
 def espn_level(mark: str) -> str:
     """ESPN's clinch marks: * home field, z bye, y division, x playoffs, e eliminated."""
     return {"*": "1", "z": "1", "y": "y", "x": "x", "e": "e"}.get((mark or "").strip().lower(), "")
@@ -357,6 +416,11 @@ def build_doc(store, season, standings, stamp, existing=None, collections=()):
     doc = {"season": season, "through": through, "final": final, "conf": conf_doc,
            "br": br, "champ": (br or {}).get("sb", {}).get("w"), "lockAt": lock_at,
            "prev": prev, "updatedAt": stamp}
+    if not final:
+        # Chance to make the playoffs, from simulating the rest of the season (a model,
+        # unlike the seeds above). Seeded by season and week so it holds steady until a
+        # game changes the picture.
+        doc["odds"] = odds(games, seed=season * 100 + through)
     docs = {"site/playoffs": doc}
 
     # Bracket challenge: once the first Wild Card game kicks off, keep a copy of every
