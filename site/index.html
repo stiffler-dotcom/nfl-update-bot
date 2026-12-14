@@ -143,6 +143,10 @@ main{padding-top:4px!important}
 .gm-t{display:flex;flex-direction:column;align-items:center;min-width:0;text-align:center}
 .gm-t svg{width:100%;max-width:92px;height:auto}
 .gm-n{font-size:14px;font-weight:500;line-height:1.2;margin-top:2px}
+.gm-po{font-size:11px;line-height:1.3;color:var(--text-secondary);margin-top:2px;font-variant-numeric:tabular-nums}
+.gm-po b{font-weight:600;color:var(--text-primary)}
+.wk-tog{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:13px;color:var(--text-secondary);cursor:pointer}
+.wk-tog input{margin:0}
 .gm-n .ball{display:inline-block;width:8px;height:8px;border-radius:50%;background:#8a4b1c;margin-left:5px;vertical-align:1px}
 .gm-sc{font-size:30px;font-weight:600;line-height:1.1;margin-top:4px;font-variant-numeric:tabular-nums}
 .gm-sc.lo{color:var(--text-muted);font-weight:500}
@@ -202,7 +206,7 @@ main{padding-top:4px!important}
 </style>
 <div class="wk-sum" id="wk-sum" aria-live="polite"><span>The schedule loads from the bot's verified data.</span></div>
 <div id="wk-games"></div>
-<p class="sm" style="margin:16px 0 0">Schedules and final scores are confirmed by ESPN and TheSportsDB before they are marked verified. Live scores and the latest play come from ESPN while a game is on, so they are marked "ESPN live" until a second source matches. Win chances come from this site's own model, the same one the Matchups tab uses, so a game shows the same pre-kickoff number on both pages. Once a game starts, the live number adds the score, the time left and who has the ball. Tap a game that has started to turn the card over: the current drive play by play while it's on, or the drive that put the winner ahead for good once it's final, then every drive of the game. Play-by-play comes from ESPN and is shown only once its scores add up to the verified score; a play's yards show only when ESPN's stat, the play text and the change in field position agree. The page refreshes on its own as the bot posts updates during games.</p>
+<p class="sm" style="margin:16px 0 0">Schedules and final scores are confirmed by ESPN and TheSportsDB before they are marked verified. Live scores and the latest play come from ESPN while a game is on, so they are marked "ESPN live" until a second source matches. Win chances come from this site's own model, the same one the Matchups tab uses, so a game shows the same pre-kickoff number on both pages. Once a game starts, the live number adds the score, the time left and who has the ball. Tap a game that has started to turn the card over: the current drive play by play while it's on, or the drive that put the winner ahead for good once it's final, then every drive of the game. Play-by-play comes from ESPN and is shown only once its scores add up to the verified score; a play's yards show only when ESPN's stat, the play text and the change in field position agree. The page refreshes on its own as the bot posts updates during games. <b>Playoff odds</b> (the switch at the top) show each team’s chance to make the playoffs: the bot plays out the rest of the regular season 2,000 times, picking each game’s winner by the two teams’ point differential per game plus home field, then seeds every simulated season with the NFL tiebreakers. It’s a model, not a verified fact, so it never says Clinched or Eliminated until the standings make it certain.</p>
 </div>
 <div id="v-match" style="display:none">
 <h2 class="sr-only">Tap any two of the 32 NFL team helmets, switching between the NFC and AFC divisions, to fill the away and home slots, then use the swap button to switch home field. Shows a win probability, the reason, projected yards with each player's last five games, a breakout report, and a defense report with sacks and yards allowed over the last five games.</h2>
@@ -1765,7 +1769,12 @@ setInterval(function(){if(PO.doc&&PO.doc.lockAt&&$('v-po').style.display!=='none
 
 
 /* ---------- this week (front page) ---------- */
-var WK={doc:null};
+var WK={doc:null,odds:false};try{WK.odds=localStorage.getItem('nml-wkodds')==='1'}catch(e){}
+// Playoff chance for the This Week cards (from site/playoffs, a season simulation).
+function wkOddsOf(t){var o=WK.odds&&PO.doc&&PO.doc.odds;return o&&o[t]!=null?o[t]:null}
+function wkOddsFmt(v){return v>=100?'Clinched':v<=0?'Eliminated':v>99.5?'>99%':v<0.5?'<1%':Math.round(v)+'%'}
+function wkOddsH(t){var v=wkOddsOf(t);if(v==null)return '';var f=wkOddsFmt(v);
+ return '<div class="gm-po">'+(v>0&&v<100?'Playoffs <b>'+f+'</b>':'<b>'+f+'</b>')+'</div>'}
 function wkName(t){var x=T[tk(t)];return x?x.n:t}
 function wkTime(iso,kv){
  var d=new Date(iso);if(isNaN(d))return {day:'Time to be set',time:''};
@@ -1777,7 +1786,7 @@ function wkTime(iso,kv){
 }
 function wkAgo(iso){var m=Math.round((Date.now()-new Date(iso))/60000);if(isNaN(m))return '';return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'}
 function wkTeam(t,sc,lo,ball){
- return '<div class="gm-t">'+(T[tk(t)]?helmet(tk(t),92,WK.doc&&WK.doc.rec&&WK.doc.rec[t]):'')+'<div class="gm-n">'+esc(wkName(t))+(ball?'<span class="ball" role="img" aria-label="has the ball"></span>':'')+'</div>'+
+ return '<div class="gm-t">'+(T[tk(t)]?helmet(tk(t),92,WK.doc&&WK.doc.rec&&WK.doc.rec[t]):'')+'<div class="gm-n">'+esc(wkName(t))+(ball?'<span class="ball" role="img" aria-label="has the ball"></span>':'')+'</div>'+wkOddsH(t)+
   (sc==null?'':'<div class="gm-sc'+(lo?' lo':'')+'">'+sc+'</div>')+'</div>';
 }
 function wpFmt(x){return x>0&&x<1?'<1%':x<100&&x>99?'>99%':Math.round(x)+'%'}
@@ -1923,7 +1932,8 @@ function renderWeek(){
  gs.forEach(function(g){n[g.st==='in'?'in':g.st==='post'?'post':'pre']++});
  $('wk-sum').innerHTML='<b style="color:var(--text-primary);font-size:15px">'+esc(d.label||('Week '+d.week))+'</b>'+
   (n.in?'<span class="wk-pill">'+n.in+' LIVE</span>':'<span class="wk-pill off">NO GAMES ON NOW</span>')+
-  '<span>'+n.post+' final \u00b7 '+n.pre+' upcoming</span><span id="wk-ago">Updated '+wkAgo(d.updatedAt)+'</span>';
+  '<span>'+n.post+' final \u00b7 '+n.pre+' upcoming</span><span id="wk-ago">Updated '+wkAgo(d.updatedAt)+'</span>'+
+  (PO.doc&&PO.doc.odds?'<label class="wk-tog" title="Each team\u2019s chance to make the playoffs, from playing out the rest of the season 2,000 times"><input type="checkbox" id="wk-odds"'+(WK.odds?' checked':'')+'> Playoff odds</label>':'');
  // Grouped by day, each day in kickoff order; games still waiting for a kickoff time go last.
  gs.sort(function(x,y){var tx=wkTime(x.k,x.kv).time==='Time to be set',ty=wkTime(y.k,y.kv).time==='Time to be set';
   return tx!==ty?(tx?1:-1):x.k<y.k?-1:x.k>y.k?1:x.a<y.a?-1:x.a>y.a?1:0});
@@ -1939,6 +1949,8 @@ function wkTurn(id,fromBtn){
  if(!card||matchMedia('(prefers-reduced-motion: reduce)').matches){done();return}
  card.classList.add('out');setTimeout(done,130);
 }
+$('wk-sum').addEventListener('change',function(e){if(e.target.id!=='wk-odds')return;WK.odds=e.target.checked;
+ try{localStorage.setItem('nml-wkodds',WK.odds?'1':'0')}catch(x){}renderWeek();var c=$('wk-odds');if(c)c.focus()});
 $('wk-games').addEventListener('click',function(e){
  var b=e.target.closest('[data-q]');
  if(b){var id=b.dataset.g,n=+b.dataset.q;
@@ -1970,7 +1982,7 @@ Promise.all([window.claude?claude.use('db'):null,window.claude?claude.use('user'
   ['NFC','AFC'].forEach(function(c){db.doc('site/rk-'+c).onSnapshot(function(s){if(s.exists){RK.p[c]=s.data();renderRank()}},function(){})});
   ['QB','RB','WR','TE','K','DST','meta'].forEach(function(k){db.doc('site/fp-'+k).onSnapshot(function(s){FP[k]=s.exists?s.data():null;build();all();if(ready())msg('');else if(k==='meta'&&!s.exists)msg('Player data is on its way: it appears after the bot\'s next verified update.')},function(e){msg('Could not load player data: '+(e&&e.message||e))})});
   db.doc('site/week').onSnapshot(function(s){WK.doc=s.exists?s.data():null;renderWeek()},function(){});
-  db.doc('site/playoffs').onSnapshot(function(s){PO.doc=s.exists?s.data():null;renderPO()},function(){});
+  db.doc('site/playoffs').onSnapshot(function(s){PO.doc=s.exists?s.data():null;renderPO();renderWeek()},function(){});
   db.doc('site/brk-lock').onSnapshot(function(s){PO.lock=s.exists?s.data():null;renderPO()},function(){});
   db.collection('brackets').onSnapshot(function(q){var m={};q.docs.forEach(function(d){m[d.id]=d.data()});PO.all=m;
    var mine=S.me&&m[S.me];if(mine&&!q.metadata.fromCache&&!PO.loaded){PO.loaded=true;if(listOf(mine).length&&(!PO.doc||mine.season===PO.doc.season)){setBKS(listOf(mine),BKS.cur);try{localStorage.setItem('nml-brk',JSON.stringify({b:BKS.list,cur:BKS.cur}))}catch(e){}}}
