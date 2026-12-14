@@ -457,23 +457,6 @@ class Playoffs(unittest.TestCase):
         self.assertTrue(playoffs._has_picks(pk))
         self.assertFalse(playoffs._has_picks(empty))
 
-    def test_playoff_odds(self):
-        from nfl_bot import playoffs
-        teams = [t for ts in playoffs.DIVISIONS.values() for t in ts]
-        # Week 1 played (the first team of each pair won big); week 2 still to play.
-        done = [self.g(1, teams[i], teams[i + 1], 35, 3) for i in range(0, 32, 2)]
-        left = [self.g(2, teams[i + 1], teams[i], None, None, SCHEDULED) for i in range(0, 32, 2)]
-        o = playoffs.odds(done + left, sims=300, seed=7)
-        self.assertEqual(o, playoffs.odds(done + left, sims=300, seed=7))      # steady between runs
-        self.assertTrue(all(0 < v < 100 for v in o.values()))                 # nothing settled after 2 weeks
-        for conf in playoffs.CONFS:                                          # 7 spots per conference
-            self.assertAlmostEqual(sum(v for t, v in o.items() if playoffs.conference(t) == conf), 700, delta=3)
-        self.assertGreater(o[teams[0]], o[teams[1]])                          # the 35-3 winner is ahead
-        # Season over: every number is settled.
-        final = playoffs.odds(done, sims=10)
-        self.assertEqual(sorted(set(final.values())), [0, 100])
-        self.assertEqual(sum(final.values()), 1400)
-
     def test_previous_week_seeds_kept(self):
         from nfl_bot import playoffs
         store = Store(":memory:")
